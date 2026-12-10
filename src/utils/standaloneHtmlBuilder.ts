@@ -8,7 +8,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Game Outside Game — 10-Stage Arcade</title>
+  <title>Take Your Gift — 10-Stage Arcade</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -19,6 +19,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
   <style>
     :root { --bg:#090B0E; --panel:#10141A; --well:#080A0D; --border:#27272A; --green:#22C55E; --orange:#F97316; --sky:#38BDF8; --text:#F4F4F5; --muted:#A1A1AA; }
     * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+    html, body { overscroll-behavior-y:contain; touch-action:manipulation; }
     body {
       min-height:100dvh; background:var(--bg); color:var(--text); font-family:"IBM Plex Sans Thai",sans-serif;
       background-image:radial-gradient(circle at 50% 0%,rgba(34,197,94,.06) 0%,transparent 45%),linear-gradient(to bottom,rgba(255,255,255,.015) 1px,transparent 1px),linear-gradient(to right,rgba(255,255,255,.015) 1px,transparent 1px);
@@ -28,13 +29,16 @@ export function buildStandaloneHtml(config: GameConfig): string {
     header { position:sticky; top:0; z-index:30; border-bottom:1px solid rgba(39,39,42,.85); background:rgba(9,11,14,.95); }
     .hdr-in { max-width:960px; margin:0 auto; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .brand { font-weight:700; font-size:16px; color:#fff; display:flex; align-items:center; gap:8px; text-decoration:none; }
-    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:46px; padding:8px 14px; border-radius:10px; font-weight:600; font-size:13px; border:1px solid var(--border); background:#18181B; color:#E4E4E7; cursor:pointer; touch-action:none; user-select:none; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:8px 14px; border-radius:10px; font-weight:600; font-size:13px; border:1px solid var(--border); background:#18181B; color:#E4E4E7; cursor:pointer; touch-action:none; user-select:none; transition:transform .08s ease, filter .08s ease; }
     .btn:hover:not(:disabled) { border-color:rgba(34,197,94,.6); color:#fff; }
-    .btn:disabled { opacity:.45; cursor:not-allowed; }
+    .btn:active:not(:disabled), .btn.pressed:not(:disabled) { transform:scale(0.94); filter:brightness(1.1); box-shadow:0 0 0 2px rgba(255,255,255,.28); }
+    .btn:disabled { opacity:.42; cursor:not-allowed; }
     .btn-primary { background:var(--green); color:#090B0E; border-color:var(--green); }
     .btn-orange { background:rgba(249,115,22,.16); color:#FDBA74; border-color:rgba(249,115,22,.5); }
     .btn-sky { background:rgba(56,189,248,.16); color:#7DD3FC; border-color:rgba(56,189,248,.5); }
     .btn-amber { background:rgba(245,158,11,.16); color:#FCD34D; border-color:rgba(245,158,11,.5); }
+    .btn-sec { min-height:44px; min-width:58px; padding:6px 10px; font-size:11px; border-radius:11px; }
+    .btn-circle-primary { width:68px; height:68px; min-height:68px; border-radius:999px; padding:4px; font-size:11px; font-weight:800; line-height:1.15; text-align:center; flex-direction:column; border-width:2px; box-shadow:0 0 18px rgba(34,197,94,.42); }
     main { max-width:940px; width:100%; margin:0 auto; padding:18px 14px 42px; flex:1; }
     .nav-bar { display:flex; gap:6px; overflow-x:auto; padding:6px; border:1px solid var(--border); border-radius:12px; background:#0D1015; margin-bottom:12px; }
     .nav-tab { min-height:38px; padding:6px 11px; border-radius:8px; font-size:12px; white-space:nowrap; border:1px solid transparent; background:transparent; color:#A1A1AA; cursor:pointer; }
@@ -55,17 +59,37 @@ export function buildStandaloneHtml(config: GameConfig): string {
     .tut-pill.done { border-color:rgba(34,197,94,.55); background:rgba(34,197,94,.16); color:#86EFAC; }
     .viewport { position:relative; width:100%; overflow:hidden; border-radius:12px; border:1px solid var(--border); background:#070A10; touch-action:none; user-select:none; }
     .viewport canvas { display:block; width:100%; height:auto; touch-action:none; user-select:none; pointer-events:none; }
+    .crt-overlay { position:absolute; inset:0; pointer-events:none; z-index:4; background:repeating-linear-gradient(0deg,rgba(0,0,0,.15) 0px,rgba(0,0,0,.15) 1px,transparent 1px,transparent 3px),radial-gradient(ellipse at center,transparent 56%,rgba(0,0,0,.44) 100%); }
+    .encounter-banner { position:absolute; left:50%; top:14px; transform:translateX(-50%); z-index:6; pointer-events:none; padding:5px 14px; border-radius:999px; border:1px solid rgba(248,113,113,.65); background:rgba(127,29,29,.88); color:#FECACA; font-size:11px; font-weight:700; letter-spacing:.08em; white-space:nowrap; }
+    .clash-box { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); z-index:6; width:min(320px,88%); background:rgba(9,11,14,.92); border:1px solid rgba(250,204,21,.75); border-radius:10px; padding:10px 12px; text-align:center; }
+    .clash-track { position:relative; height:16px; border-radius:999px; background:#18181B; border:1px solid #3F3F46; overflow:hidden; margin:8px 0; }
+    .clash-win { position:absolute; top:0; bottom:0; background:rgba(250,204,21,.48); border-left:2px solid #FACC15; border-right:2px solid #FACC15; }
+    .clash-cur { position:absolute; top:0; bottom:0; width:4px; background:#FFFFFF; box-shadow:0 0 8px #FFFFFF; }
     .v3d { height:360px; }
     .vp-hint { position:absolute; right:10px; top:10px; z-index:3; pointer-events:none; background:rgba(0,0,0,.62); color:#D4D4D8; padding:4px 8px; border-radius:6px; font-size:10px; }
-    .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:rgba(7,10,16,.88); text-align:center; padding:18px; z-index:5; }
-    .ctrl-dock { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-top:12px; padding:12px; border-radius:12px; border:1px solid rgba(39,39,42,.85); background:#0B0F15; }
-    .joy-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; user-select:none; }
-    .joy-pad { position:relative; width:114px; height:114px; border-radius:999px; border:2px solid #3F3F46; background:#0A0E14; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; }
-    .joy-pad.active { border-color:rgba(52,211,153,.75); background:#18181B; }
+    .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:rgba(7,10,16,.88); text-align:center; padding:18px; z-index:7; }
+    .ctrl-dock { display:flex; align-items:flex-end; justify-content:space-between; gap:10px; margin-top:10px; padding:10px; border-radius:12px; border:1px solid rgba(39,39,42,.85); background:#0B0F15; }
+    .joy-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; user-select:none; flex-shrink:0; }
+    .joy-pad { position:relative; width:118px; height:118px; border-radius:999px; border:2px solid #3F3F46; background:#0A0E14; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; transition:transform .1s ease, border-color .1s ease, box-shadow .1s ease; }
+    .joy-pad.active { transform:scale(1.03); border-color:rgba(52,211,153,.82); background:#18181B; box-shadow:0 0 18px rgba(52,211,153,.28); }
     .joy-ring { position:absolute; inset:12px; border-radius:999px; border:1px solid #27272A; pointer-events:none; }
     .joy-knob { width:44px; height:44px; border-radius:999px; background:#34D399; box-shadow:0 0 14px rgba(52,211,153,.55); pointer-events:none; transition:transform .04s linear; }
-    .ctrl-actions { flex:1; min-width:210px; display:flex; flex-direction:column; gap:8px; }
-    .ctrl-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:8px; }
+    .action-cluster { display:flex; flex-direction:column; align-items:flex-end; gap:6px; user-select:none; }
+    .cluster-main { display:flex; align-items:flex-end; justify-content:flex-end; gap:8px; }
+    .cluster-left { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+    .cluster-left-row { display:flex; align-items:center; justify-content:flex-end; gap:6px; }
+    .cluster-right { display:flex; flex-direction:column; align-items:center; gap:6px; }
+    @media (max-width: 639px) {
+      .hdr-in { padding:8px 12px; }
+      main { padding:10px 8px 28px; }
+      .card { padding:12px; }
+      .stage-title { font-size:18px; margin:4px 0; }
+      .stage-desc { font-size:12px; line-height:1.45; margin-bottom:10px; }
+      .hud { padding:7px 10px; font-size:11px; margin-bottom:8px; }
+      .viewport canvas { height:38dvh; min-height:220px; max-height:330px; object-fit:contain; background:#06090F; }
+      .v3d { height:38dvh; min-height:220px; max-height:330px; }
+      .ctrl-dock { padding:8px; gap:8px; }
+    }
     .t-legend { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px; padding:8px 12px; border-radius:10px; border:1px solid rgba(39,39,42,.85); background:#080B10; font-size:11px; color:#A1A1AA; }
     .t-dot { width:10px; height:10px; border-radius:999px; display:inline-block; margin-right:4px; }
     .code-box { margin-top:16px; border:1px solid rgba(34,197,94,.45); background:rgba(34,197,94,.09); border-radius:12px; padding:14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
@@ -82,7 +106,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
 <body>
   <header>
     <div class="hdr-in">
-      <a href="?" class="brand" id="brand-home"><span>&gt;_</span><span>Game Outside Game</span></a>
+      <a href="?" class="brand" id="brand-home"><span>&gt;_</span><span>Take Your Gift</span></a>
       <div style="display:flex;gap:8px;align-items:center;">
         <button type="button" class="btn btn-sky" id="btn-bgm">เพลง: เปิด</button>
         <button type="button" class="btn" id="btn-reset">เริ่มเล่นใหม่</button>
@@ -103,7 +127,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
     <div id="stage-host"></div>
   </main>
 
-  <footer>Game Outside Game · มินิเกม 10 ด่าน 2D &amp; 3D พร้อมระบบบันทึกเซฟไฟล์</footer>
+  <footer>Take Your Gift · มินิเกม 10 ด่าน 2D &amp; 3D พร้อมระบบบันทึกเซฟไฟล์</footer>
 
   <script id="game-config">
     const CONFIG = ${safeJson};
@@ -349,11 +373,11 @@ export function buildStandaloneHtml(config: GameConfig): string {
       return CryptoJS.SHA256(SAVE_SALT + '|' + u + '|' + ord + '|' + at).toString(CryptoJS.enc.Hex);
     };
 
-    let state = { unlockedStage: 1, answers: {} };
+    let state = { unlockedStage: 1, answers: {}, assistsUsed: {} };
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
       if (saved && typeof saved.unlockedStage === 'number') {
-        state = { unlockedStage: Math.min(VICTORY, Math.max(1, saved.unlockedStage)), answers: saved.answers || {} };
+        state = { unlockedStage: Math.min(VICTORY, Math.max(1, saved.unlockedStage)), answers: saved.answers || {}, assistsUsed: saved.assistsUsed || {} };
       }
     } catch {}
     let currentView = state.unlockedStage;
@@ -363,18 +387,34 @@ export function buildStandaloneHtml(config: GameConfig): string {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
     };
 
+    const computeRank = (assists) => {
+      let tot = 0, cnt = 0;
+      for (let i = 1; i <= TOTAL; i++) {
+        const v = (assists && assists[i]) || 0;
+        if (v > 0) { tot += v; cnt += 1; }
+      }
+      if (tot === 0) return { grade: 'S+', label: 'PURE SKILL', tot, cnt, color: '#FACC15', bg: 'rgba(250,204,21,.15)', bd: 'rgba(250,204,21,.6)' };
+      if (tot <= 5) return { grade: 'A', label: 'VETERAN CLEAR', tot, cnt, color: '#34D399', bg: 'rgba(52,211,153,.15)', bd: 'rgba(52,211,153,.6)' };
+      if (tot <= 15) return { grade: 'B', label: 'TACTICAL CLEAR', tot, cnt, color: '#38BDF8', bg: 'rgba(56,189,248,.15)', bd: 'rgba(56,189,248,.6)' };
+      return { grade: 'C', label: 'SURVIVOR CLEAR', tot, cnt, color: '#E4E4E7', bg: 'rgba(63,63,70,.35)', bd: 'rgba(113,113,122,.6)' };
+    };
+
     const STAGES = [
-      { id: 1, label: '1. Iron Bastion', desc: 'ปัดป้องท่าสีส้มให้ตรงจังหวะ หลบท่า Breaker สีแดงที่กันไม่ได้ และอ้อมด้านหลังตอนบอสตั้งการ์ด (210 HP)', tutTip: 'ฝึก Guard/Parry ท่าส้ม กระโดด/Dash หลบวงแดง และตีจน Stagger', drills: ['ปัดป้องท่าส้ม (Guard/Parry)', 'Dash/กระโดดหลบวงแดง', 'ตีบอสจน Stagger'], hints: ['กด Guard ตอนวงส้มหดเข้าตัวเพื่อ Parry','วงแดงห้ามกดกัน ให้ Dash หรือกระโดดข้าม','ตอนบอสตั้งการ์ดด้านหน้าให้กระโดดข้ามไปตีด้านหลัง','เกจ Stagger เต็มบอสจะล้ม 2x DMG','เลือดบอสต่ำครึ่งจะฟันต่อเนื่อง 3 จังหวะ'] },
-      { id: 2, label: '2. Obsidian Stalker', desc: 'อ้อมหลบโล่ด้านหน้าไปโจมตีแกนสีเขียวด้านหลังบอสในสนาม 3 มิติ พร้อมป้อมบินในเฟสสอง (220 HP)', tutTip: 'ฝึก Dash อ้อมหลังบอสและโจมตีแกนเขียวโดยไม่โดนคลื่นแดง', drills: ['Dash อ้อมหลังบอส', 'โจมตีเข้าด้านหลังบอส', 'หลบคลื่นวงแดงบนพื้น'], hints: ['ด้านหน้ามีโล่ส้มกันดาเมจ ต้องตีด้านหลัง','ใช้ Dash พุ่งอ้อมหลังตอนบอสชาร์จยิง','คลื่นแดงบนพื้นให้ Dash หนีทันทีเมื่อเห็นวงส้มเตือน','ลากนิ้วบนจอหมุนกล้องหรือเปิด Auto-Cam ช่วยเล็ง','เคลื่อนที่วนรอบบอสตลอดเวลาเพื่อหลบป้อมข้างเฟส 2'] },
-      { id: 3, label: '3. Twin Surge', desc: 'สลับโหมด Fast Blade กับ Heavy Breaker และใช้เกจ 100 ยิง Surge Nova เจาะม่านพลัง (320 HP)', tutTip: 'ฝึกสลับโหมด (Q) เก็บเกจและปล่อย Surge Nova (U)', drills: ['สลับโหมดต่อสู้ (Q)', 'ฟันเก็บเกจโจมตีบอส', 'ปล่อย Surge Nova (U)'], hints: ['เกราะส้มใช้ Breaker ฟันเข้า','ม่านฟ้าต้องใช้ Surge Nova (100 เกจ) เจาะ','Fast Blade ฟันเก็บเกจไวที่สุด','กด Mend Pulse ฟื้น HP ได้ 50 หน่วย','ระวังพายุกระสุนหมุนและยิงเล็ง 3 ทิศทาง'] },
-      { id: 4, label: '4. Skyway', desc: 'ลากนิ้วบังคับยาน 3D ยิงทำลายเสาสีส้ม 4 จุด (จุดละ 4 นัด) ก่อนปิดแกนกลางสีเขียว (22 HP)', tutTip: 'ฝึกเลื่อนยานหลบกระสุน กด Roll และยิงแกน Convoy', drills: ['ยิงโจมตีเป้าหมาย (J)', 'กด Roll หลบสิ่งกีดขวาง', 'ทำลายหรือลด HP บอส'], hints: ['เปิด Auto-Fire หรือกดปุ่มยิงค้างไว้ได้เลย','เจอประตูเลเซอร์เตี้ยให้บินขึ้นเพดาน','เสาส้มต้องยิงจุดละ 4 นัดจึงจะพัง','กด Roll หลบผ่านกำแพงหรือลูกไฟเล็งเป้า','ช่วงท้ายขบวนจะส่ายซ้ายขวาให้บินตามแนว'] },
-      { id: 5, label: '5. Prism Tempest', desc: 'หลบพายุกระสุนและกด Evade เฉียดกระสุนเพื่อเปิด Slow-Time ยิงสวน 5 เท่า (290 HP)', tutTip: 'ฝึกกด Evade เฉียดกระสุนเปิด Slow-Time แล้วระดมยิงสวน', drills: ['Evade เฉียดกระสุนเปิด Slow-Time', 'ยิงโดนบอสช่วง Slow-Time', 'หลบพายุกระสุนต่อเนื่อง'], hints: ['Evade เฉียดกระสุน/เลเซอร์จะเปิด Slow-Time','เส้นประส้มเตือนก่อนยิงเลเซอร์แดง 1 วินาที','ปืนปกติยิง 1 ดาเมจ แต่ช่วง Slow-Time ยิงแรง 5 เท่า','มองหาช่องว่างในวงกระสุนแล้วพุ่งผ่าน','เฟส 2 มีเลเซอร์ไขว้คู่ ให้พุ่งตัดผ่านช่วงก่อนยิง'] },
-      { id: 6, label: '6. Spire Sentinel', desc: 'กระโดดขึ้นแท่นสูงหนีพื้นไฟฟ้า หลบลำแสงหมุน 2 ชั้น และทำลายคริสตัล 4 ชิ้น (ชิ้นละ 3 นัด)', tutTip: 'ฝึกกระโดดข้ามคลื่นพื้น และยิงทำลายป้อมหอคอย', drills: ['กระโดดข้ามคลื่นพื้น (Space)', 'ยิงโจมตีหอคอย (J)', 'ใช้ Dash หลบกระสุน'], hints: ['พื้นสว่างสีส้มคือเตือน ให้กระโดดขึ้นแท่นสูง','ทำลายคริสตัลส้มที่ลอยวนครบ 4 ชิ้นก่อน','มีลำแสงหมุน 2 ชั้น (พื้นและบนแท่น) ต้องกระโดดข้าม','ลากนิ้วบนจอหมุนกล้องหรือใช้ Auto-Cam','ยิงแกนกลางสีเขียว (22 HP) เมื่อคริสตัลหมด'] },
-      { id: 7, label: '7. Crossfire Duo', desc: 'สลับคุม Vanguard (ประชิด) และ Marksman (ยิงไกล) ทำลายลูกแก้วฮีลสีเขียวและหนีกรงแดง (340 HP)', tutTip: 'ฝึกสลับ 2 ตัวละคร (Q) และเก็บลูกแก้วฮีลสีเขียว', drills: ['กด Switch สลับตำแหน่ง (Q)', 'ทำลายลูกแก้วฮีลสีเขียว', 'โจมตีบอสทั้งประชิด/ยิง'], hints: ['เห็นกรงแดงล็อกรอบตัวให้กด Switch หนีทันที','ลูกแก้วฮีลสีเขียวจะฟื้นเลือดบอส รีบทำลายก่อน','Vanguard ตีแรงตอนบอสแพ้สายประชิด','Marksman ยิงแรงตอนบอสแพ้สายยิง','วาง 2 ตัวไว้คนละฝั่งเพื่อสลับหนีและยิงฟรี'] },
-      { id: 8, label: '8. Tempest Wire', desc: 'โหนสลิงเหนือเหว หลบใบเลื่อย 4 ตัวและเส้นพลาสม่า แล้วกด Air Strike ทำลายแกนทอง 8 จุด', tutTip: 'ฝึกยิงสลิงเหวี่ยงตัวกลางอากาศและใช้ Air Strike พังแกนทอง', drills: ['สลับ/ปล่อยสลิง (Space)', 'กด Air Strike พังแกนทอง', 'เอาตัวรอดกลางอากาศ'], hints: ['กด Space ยิงสลิงดึงตัวขึ้นจุดยึดลอยฟ้า','เข้าใกล้แกนทองที่ขยับขึ้นลงแล้วกด Air Strike (J)','ระวังใบเลื่อย 4 ใบและแสงพลาสม่าที่เหว','ใช้ Joystick คุมแรงเหวี่ยงกลางอากาศ','เก็บให้ครบ 8 จุดโดยไม่ร่วงลงเหว'] },
-      { id: 9, label: '9. Crucible', desc: 'ฝ่าสมรภูมิ 3 Wave โดยอาศัยเสาหินกำบังกระสุนและรีบเก็บโดรนซ่อมสีเขียวก่อนตัวอื่น', tutTip: 'ฝึก Dash วนกำบังเสาหินและโจมตีเป้าหมายในลานประลอง', drills: ['Dash หลบ/หาที่กำบัง', 'โจมตีเป้าหมาย (J)', 'หลบคลื่นวงแดงบนพื้น'], hints: ['หลบหลังเสาหินทั้ง 4 ต้นเพื่อบังกระสุนป้อม','Wave 2 และ 3 ต้องรีบยิงโดรนสีเขียว (Medic) ทิ้งก่อน','กดปุ่มยิงไกล (K) ค้างได้เพื่อสอยโดรนและป้อม','ใช้ Dash หลบลูกปืนกระจาย 3 ทางของ Juggernaut','ลากนิ้วบนจอหมุนกล้องดูทิศทางศัตรูรอบเสา'] },
-      { id: 10, label: '10. Sovereign Apex', desc: 'ดวลบอส 3 เฟส (440 HP): ปัดป้องท่าส้ม Dash หนีพุ่งสีแดง หลบเลเซอร์กวาดและ Meteor 3 จุด', tutTip: 'ฝึก Guard กันกระสุน กระโดดหลบวงแดง และใช้ Burst (U) พังโล่', drills: ['กด Guard กันการโจมตี (K)', 'กระโดดหรือ Dash หลบคลื่น', 'ปล่อยท่า Burst (U)'], hints: ['ท่าสีส้มกด Guard/Parry ได้ แต่ท่าพุ่งสีแดงต้อง Dash หลบ!','กด Space กระโดดข้ามคลื่นคู่และเลเซอร์กวาดบนพื้น','เห็นวงแดง Meteor 2-3 จุด ให้ Dash ออกนอกวงทันที','เฟส 2+ ใช้ปุ่ม Burst (100 เกจ) พังโล่พลังงานบอส','เปิด Auto-Cam ไว้หรือลากนิ้วบนจอปรับมุมกล้อง'] },
+      { id: 1, label: '1. Iron Bastion', desc: 'ฟันหน้าตรงๆ เข้า 0 DMG! ต้อง Parry ท่าส้ม (+50% Stagger) หรือ Dash หลบท่าแดงเพื่อเปิด Overheat 1.6s แล้วจึงฟันเข้า (120 HP)', tutTip: 'ฝึก Guard/Parry ท่าส้ม กระโดด/Dash หลบท่าแดง และฟันช่วง Overheat', drills: ['ปัดป้องท่าส้ม (Guard/Parry)', 'Dash/กระโดดหลบวงแดง', 'ฟันบอสช่วง Overheat / Stagger'], hints: ['บอสปกติจะตั้งเกราะหน้า 0 DMG: ต้อง Parry ท่าส้มหรือ Dash หลบท่าแดงเพื่อเปิด Overheat 1.6s','วงแดงห้ามกดกัน ให้ Dash หรือกระโดดข้าม','ตอนบอสตั้งการ์ดด้านหน้าให้รอจังหวะ Parry หรือ Dash อ้อม','เกจ Stagger เต็มบอสจะล้ม Overheat ยาว ฟันเข้าแรงมาก','ขั้นสูงสุดช่วยให้โจมตีทะลุเกราะได้ 30% ตลอดเวลา'] },
+      { id: 2, label: '2. Skyway', desc: 'เสาส้ม 4 จุดสลับเปิด-ปิดโล่ทีละ 2 จุด (เสาที่ปิดโล่ยิงเข้า 0 DMG) กด Roll รับบัฟ Overcharge 2x ยิงพังครบ 4 เสาเพื่อเปิดแกน (14 HP)', tutTip: 'ฝึกยิงเสาที่เปิดโล่ (ส้ม) กด Roll รับ Overcharge 2x และทำลายแกน', drills: ['ยิงโจมตีเป้าหมาย (J)', 'กด Roll หลบ + บัฟ 2x', 'ทำลายเสาและแกน Skyway'], hints: ['เสาส้ม 4 จุดจะสลับเปิด-ปิดโล่ทีละ 2 จุด: ยิงเฉพาะเสาที่เปิด (สีส้ม) เสาปิดโล่ (ฟ้า) เข้า 0 DMG','กด Roll (Shift) เพื่อหลบและรับบัฟกระสุน Overcharge 2x นาน 3 วิ','เปิด Auto-Fire หรือกดปุ่มยิงรัวระหว่างขยับยานหลบ','ทำลายเสาส้มครบ 4 จุดแล้วจึงยิงแกนกลางสีเขียว (14 HP)','ขั้นสูงสุดช่วยให้ยิงทะลุโล่และรีเลือดอัตโนมัติ'] },
+      { id: 3, label: '3. Twin Surge', desc: 'เกราะหมุน 3 สี: ARMOR ส้ม (Breaker ทุบ) / BARRIER ฟ้า (Surge Nova เจาะ) / REFLECT ม่วง (ห้ามตี—สวนทันที!) (190 HP)', tutTip: 'ฝึกสลับโหมด (Q) ทุบเกราะส้ม ปล่อย Nova (U) เจาะฟ้า และหยุดมือตอนสีม่วง', drills: ['สลับโหมด Breaker/Fast (Q)', 'ทำลายเกราะที่ตรงโหมด', 'ปล่อย Surge Nova เจาะม่านฟ้า (U)'], hints: ['เกราะส้ม (ARMOR) ใช้ Fast Blade เข้า 0 DMG ต้องสลับเป็น Breaker (Q) ทุบเท่านั้น','ม่านฟ้า (BARRIER) ตีปกติเข้า 0 DMG ต้องใช้ Surge Nova (U) เจาะ (ใช้ Fast Blade เก็บเกจ)','ตอนบอสขึ้นเกราะม่วง (REFLECT 2.5 วิ) ห้ามตี! ตีใส่เข้า 0 DMG และโดนยิงสวนทันที','กด Q สลับโหมดให้เข้ากับสีเกราะบอสตลอดเวลา','ขั้นสูงสุดช่วยให้ตีทะลุเกราะและฟื้นเลือดอัตโนมัติ'] },
+      { id: 4, label: '4. Obsidian Stalker', desc: 'ด้านหน้าอมตะ 0 DMG และหันตามไว! ล่อให้ง้างท่ายิง (ล็อกมุม 1.8s) แล้ว Dash อ้อมหลังแทงแกนเขียว 50 DMG x3! (150 HP)', tutTip: 'ฝึกล่อบอสง้างยิงจนล็อกมุม แล้ว Dash อ้อมหลังแทงแกนเขียว', drills: ['Dash อ้อมหลังบอส', 'โจมตีเข้าด้านหลังบอส', 'หลบคลื่นวงแดงบนพื้น'], hints: ['ด้านหน้าบอสอมตะ 0 DMG และหันตามผู้เล่นไว: รอช่วงบอสง้างท่ายิง 1.8 วิ ตัวบอสจะล็อกมุมหันไม่ได้!','ใช้ Dash พุ่งอ้อมหลังทันทีตอนเห็นแสงเตือนง้างยิง แทงแกนเขียวทีละ 50 DMG (3 ทีแตก)','คลื่นแดงบนพื้นให้ Dash หนีทันทีเมื่อเห็นวงเตือน','ลากนิ้วบนจอหมุนกล้องหรือเปิด Auto-Cam ช่วยเล็ง','ขั้นสูงสุดช่วยเพิ่มโอกาสเจาะด้านหน้าและฟื้นเลือด'] },
+      { id: 5, label: '5. Prism Tempest', desc: 'ปกติอมตะ 0 DMG! กด Evade เฉียดกระสุนฟ้าเปิด Slow-Time ยิงกระจกเงา 3 บานให้แตกก่อนเปิดจุดอ่อน (กระสุนแดงทำ Slow-Time ไม่ได้!) (180 HP)', tutTip: 'ฝึกกด Evade เฉียดกระสุนฟ้าเปิด Slow-Time แล้วทำลายกระจก 3 บาน', drills: ['Evade เฉียดกระสุนฟ้าเปิด Slow-Time', 'ยิงทำลายกระจก/บอสช่วง Slow-Time', 'หลบกระสุนแดงต่อเนื่อง'], hints: ['บอสปกติอมตะ 0 DMG: ต้อง Evade เฉียดกระสุนสีฟ้าเพื่อเปิด Slow-Time แล้วรีบยิงทำลายกระจก 3 บานรอบตัวบอส','กระสุนสีแดงโจมตีแรง (25 DMG) และไม่สามารถกดเฉียดเปิด Slow-Time ได้ ต้องหลบพ้นเท่านั้น','เมื่อกระจกแตกครบ 3 บาน บอสจะเปิดจุดอ่อน 5 วินาที ให้ระดมยิงรัวๆ!','มองหาช่องว่างระหว่างคลื่นกระสุนฟ้าเพื่อเฉียดเปิด Slow-Time ต่อเนื่อง','ขั้นสูงสุดช่วยให้ยิงแรงทะลุเกราะและรีเลือดอัตโนมัติ'] },
+      { id: 6, label: '6. Spire Sentinel', desc: 'ยิงจากพื้นเข้า 0 DMG! กระโดดขึ้นแท่นสูงแล้วยิงคริสตัล 4 ชิ้นเรียงลำดับ #1 → #4 ให้เป๊ะ (ยิงผิดรีเซ็ตใหม่!) (แกน 14 HP)', tutTip: 'ฝึกกระโดดขึ้นแท่นสูงและยิงคริสตัลเรียงลำดับ #1 ถึง #4', drills: ['กระโดดขึ้นแท่นสูง (Space)', 'ยิงคริสตัลตามลำดับ (J)', 'ใช้ Dash หลบกระสุน'], hints: ['ยิงจากพื้นล่างจะเข้า 0 DMG! ต้องกระโดดขึ้นแท่นสูงทั้ง 4 มุมก่อนยิงจึงจะเข้าดาเมจ','ต้องยิงทำลายคริสตัลเรียงตามหมายเลข #1 → #2 → #3 → #4 เท่านั้น ยิงผิดลำดับจะรีเซ็ตใหม่ทันที!','ลากนิ้วหมุนกล้องหรือดูป้ายเลข #1-#4 ที่ลอยอยู่บนคริสตัล','เมื่อคริสตัลครบ 4 ชิ้น แกนกลางสีเขียว (14 HP) จะเปิดออกให้ยิงปิดด่าน','ขั้นสูงสุดช่วยยิงจากพื้นได้และฟื้นเลือด'] },
+      { id: 7, label: '7. Crossfire Duo', desc: 'เกราะหนักตีเข้าเบามาก! ล่อบอสเข้าวงกับดัก EMP กลางฉากแล้วกดสวิตช์ E (หรือตีสวิตช์ซ้าย) ช็อต Stun 4.5s รับดาเมจ 4 เท่า! (240 HP)', tutTip: 'ฝึกล่อบอสเข้าวง EMP กด E ช็อต Stun และสลับ 2 ตัวละคร (Q)', drills: ['กด Switch สลับตำแหน่ง (Q)', 'ทำลายลูกแก้วฮีลสีเขียว', 'โจมตีบอส / ใช้กับดัก EMP'], hints: ['บอสเกราะหนักตีปกติเข้า 2-4 DMG: ล่อบอสเข้าไปในวง EMP กลางฉากแล้วกดสวิตช์ E (หรือปุ่ม สับ EMP) เพื่อช็อต Stun 4.5 วิ รับดาเมจ 4 เท่า!','เห็นกรงแดงล็อกรอบตัวให้กด Switch (Q) สลับตำแหน่งหนีทันที','ลูกแก้วฮีลสีเขียวจะฟื้นเลือดบอส รีบตีหรือยิงทำลายก่อน','จัดตำแหน่ง 2 ตัว (Vanguard/Marksman) ให้ตรงกับจุดอ่อนสลับฝั่ง','ขั้นสูงสุดช่วยให้ตีทะลุเกราะหนักและฟื้นเลือดอัตโนมัติ'] },
+      { id: 8, label: '8. Tempest Wire', desc: 'โหนสลิงเหนือเหว หลบใบเลื่อยและพลาสม่า แล้วกด Air Strike ทำลายแกนทอง 6 จุดเรียงตามลำดับ #1 → #6 เท่านั้น!', tutTip: 'ฝึกโหนสลิงกลางอากาศและ Air Strike แกนทองเรียง #1 → #6', drills: ['สลับ/ปล่อยสลิง (Space)', 'Air Strike แกนตามลำดับ (J)', 'เอาตัวรอดกลางอากาศ'], hints: ['ต้องกด Air Strike ทำลายแกนทองเรียงลำดับ #1 → #6 เท่านั้น แกนที่ยังไม่ถึงคิวจะล็อก (0 DMG)','กด Space ยิงสลิงดึงตัวขึ้นจุดยึดใกล้ที่สุดบนเพดาน','มองหาแกนที่ส่องแสงสีทองสว่าง (คือหมายเลขถัดไป)','ระวังใบเลื่อย 4 ใบและแสงพลาสม่ากลางเหว (มีสัญญาณแดงเตือนก่อน)','ขั้นสูงสุดช่วยให้ไม่เสียชีวิตตอนตกเหว'] },
+      { id: 9, label: '9. Crucible', desc: 'ฝ่า 3 Wave รอบเสาหิน 4 ต้น! สอยโดรน Medic สีเขียวก่อนไม่งั้นตัวอื่นอมตะ 0 DMG และล่อ Charger แดงพุ่งชนเสาให้ Stun 3 เท่า!', tutTip: 'ฝึกล่อ Charger พุ่งชนเสาหิน และรีบสอยโดรน Medic ก่อนตัวอื่น', drills: ['Dash หลบ / ใช้เสากำบัง', 'กำจัดโดรน Medic / ศัตรู', 'ล่อ Charger พุ่งชนเสาหิน'], hints: ['Wave 2 และ 3 ตราบใดที่โดรน Medic สีเขียวยังอยู่ ศัตรูตัวอื่นจะได้โล่อมตะ 0 DMG! ต้องสอย Medic ก่อนทันที','Wave 3 บอส Charger สีแดงด้านหน้าอมตะ 0 DMG: ล่อให้มันพุ่งชนเสาหินทั้ง 4 ต้นจะติด Stun 3 วิ รับดาเมจ 3 เท่า!','หลบหลังเสาหิน 4 ต้นเพื่อบังกระสุนจากป้อมปืน','Wave 1 และ 2 เมื่อผ่านจะช่วยฟื้นเลือดให้อัตโนมัติ +30 HP','ขั้นสูงสุดช่วยเจาะโล่และฟื้นเลือดตลอดเวลา'] },
+      { id: 10, label: '10. Sovereign Apex', desc: 'ดวลบอส 3 เฟส (360 HP): เฟส 2+ โล่อมตะ 0 DMG ต้องใช้ Burst (U) พังโล่ และท้ายเกมต้องกด FINAL CLASH (J) ให้ตรงจังหวะปิดฉาก!', tutTip: 'ฝึก Guard ปัดส้ม Dash หลบแดง ปล่อย Burst (U) พังโล่ และจังหวะ Limit Break', drills: ['กด Guard กันการโจมตี (K)', 'กระโดดหรือ Dash หลบคลื่น', 'ปล่อยท่า Burst (U) พังโล่'], hints: ['เฟส 2+ บอสจะกางโล่อมตะ 0 DMG ตีปกติไม่เข้า ต้องเก็บเกจ 100 แล้วกด Burst (U) พังโล่เท่านั้น','ท่าสีส้มกด Guard/Parry ได้ แต่ท่าพุ่ง/Meteor สีแดงต้อง Dash ออกนอกวงทันที','กด Space กระโดดข้ามคลื่นพื้นและเลเซอร์กวาด','ช่วงเลือดบอสเหลือสุดท้าย (1 HP) จะเกิด Final Clash! กดปุ่ม LIMIT BREAK (J) ให้ตรงแถบสีทองเพื่อปิดฉาก','ขั้นสูงสุดช่วยให้ตีทะลุโล่ เกจ Burst ขึ้นไว และฟื้นเลือดอัตโนมัติ'] },
     ];
+
+    function hapticTap() {
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch {}
+    }
 
     function mountJoystick(parent, mode, label, onChange, onFlickUp) {
       const wrap = document.createElement('div');
@@ -389,7 +429,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
       pad.appendChild(knob);
       const lbl = document.createElement('span');
       lbl.className = 'mono';
-      lbl.style.cssText = 'font-size:11px;color:#A1A1AA;';
+      lbl.style.cssText = 'font-size:10px;color:#A1A1AA;';
       lbl.textContent = label;
       wrap.appendChild(pad);
       wrap.appendChild(lbl);
@@ -397,12 +437,12 @@ export function buildStandaloneHtml(config: GameConfig): string {
 
       let pid = null;
       let flicked = false;
-      const maxR = 38;
+      const maxR = 40;
       const update = (cx, cy) => {
         const r = pad.getBoundingClientRect();
         let dx = cx - (r.left + r.width / 2);
         let dy = cy - (r.top + r.height / 2);
-        if (mode === 'horizontal' && onFlickUp && dy < -26 && !flicked) { flicked = true; onFlickUp(); }
+        if (mode === 'horizontal' && onFlickUp && dy < -28 && !flicked) { flicked = true; hapticTap(); onFlickUp(); }
         if (mode === 'horizontal') dy = Math.max(-14, Math.min(14, dy * 0.35));
         const d = Math.hypot(dx, dy);
         if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
@@ -419,14 +459,16 @@ export function buildStandaloneHtml(config: GameConfig): string {
         pad.classList.remove('active');
         onChange({ x: 0, y: 0 });
       };
+      pad.oncontextmenu = (e) => e.preventDefault();
       pad.onpointerdown = (e) => {
-        e.preventDefault(); pid = e.pointerId; flicked = false;
+        e.preventDefault(); pid = e.pointerId; flicked = false; hapticTap();
         try { pad.setPointerCapture(e.pointerId); } catch {}
         update(e.clientX, e.clientY);
       };
       pad.onpointermove = (e) => { if (pid === e.pointerId) update(e.clientX, e.clientY); };
       pad.onpointerup = (e) => { if (pid === e.pointerId) reset(); };
       pad.onpointercancel = (e) => { if (pid === e.pointerId) reset(); };
+      pad.onlostpointercapture = () => { if (pid !== null) reset(); };
     }
 
     function addTouchBtn(parent, label, cls, onPress, onHold) {
@@ -435,22 +477,59 @@ export function buildStandaloneHtml(config: GameConfig): string {
       b.className = 'btn ' + cls;
       b.textContent = label;
       let pid = null;
+      b.oncontextmenu = (e) => e.preventDefault();
       b.onpointerdown = (e) => {
         if (b.disabled) return;
         e.preventDefault();
         pid = e.pointerId;
+        b.classList.add('pressed');
+        hapticTap();
         try { b.setPointerCapture(e.pointerId); } catch {}
         if (onPress) onPress();
         if (onHold) onHold(true);
       };
       const rel = (e) => {
-        if (pid === e.pointerId) { pid = null; if (onHold) onHold(false); }
+        if (pid === e.pointerId) { pid = null; b.classList.remove('pressed'); if (onHold) onHold(false); }
       };
       b.onpointerup = rel;
       b.onpointercancel = rel;
-      b.onlostpointercapture = () => { if (pid !== null) { pid = null; if (onHold) onHold(false); } };
+      b.onlostpointercapture = () => { if (pid !== null) { pid = null; b.classList.remove('pressed'); if (onHold) onHold(false); } };
       parent.appendChild(b);
       return b;
+    }
+
+    function buildActionCluster(parent, spec) {
+      const wrap = document.createElement('div');
+      wrap.className = 'action-cluster';
+      if (spec.topSlot) wrap.appendChild(spec.topSlot);
+      const main = document.createElement('div');
+      main.className = 'cluster-main';
+      if (spec.midLeft || spec.bottomLeft || spec.extra) {
+        const left = document.createElement('div');
+        left.className = 'cluster-left';
+        if (spec.extra || spec.midLeft) {
+          const row = document.createElement('div');
+          row.className = 'cluster-left-row';
+          if (spec.extra) spec.extra(row);
+          if (spec.midLeft) spec.midLeft(row);
+          left.appendChild(row);
+        }
+        if (spec.bottomLeft) {
+          const bot = document.createElement('div');
+          bot.className = 'cluster-left-row';
+          spec.bottomLeft(bot);
+          left.appendChild(bot);
+        }
+        main.appendChild(left);
+      }
+      const right = document.createElement('div');
+      right.className = 'cluster-right';
+      if (spec.topRight) spec.topRight(right);
+      spec.primary(right);
+      main.appendChild(right);
+      wrap.appendChild(main);
+      parent.appendChild(wrap);
+      return wrap;
     }
 
     function renderNav() {
@@ -494,6 +573,10 @@ export function buildStandaloneHtml(config: GameConfig): string {
           d.className = 'assist-item';
           d.innerHTML = '<strong style="color:#4ADE80">ขั้น ' + (i + 1) + '</strong> · ' + meta.hints[i];
           assistGrid.appendChild(d);
+        }
+        if (tier > 0) {
+          state.assistsUsed[meta.id] = Math.max(state.assistsUsed[meta.id] || 0, tier);
+          persist();
         }
         onTierChange(tier);
       };
@@ -547,10 +630,16 @@ export function buildStandaloneHtml(config: GameConfig): string {
       if (currentView === VICTORY) {
         const all10 = Array.from({ length: TOTAL }, (_, i) => state.answers[i + 1] || '');
         const pay = decryptVictory(cfg.encryptedVictory, all10);
+        const r = computeRank(state.assistsUsed);
         const card = document.createElement('div');
         card.className = 'card';
         card.innerHTML = pay
-          ? '<h1 class="stage-title" style="color:#4ADE80">ยินดีด้วย! คุณผ่านครบทั้ง 10 ด่านแล้ว</h1><p class="stage-desc">' + pay.victoryMessage + '</p><div class="code-box"><div><div class="mono" style="font-size:11px;color:#4ADE80">STEAM PRODUCT KEY</div><div class="mono" style="font-size:20px;font-weight:700;color:#fff;margin-top:4px">' + pay.steamKey + '</div></div></div>'
+          ? '<div style="display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:10px;border:1px solid ' + r.bd + ';background:' + r.bg + ';margin-bottom:12px">' +
+              '<span class="mono" style="font-size:20px;font-weight:800;color:' + r.color + '">RANK ' + r.grade + '</span>' +
+              '<span class="mono" style="font-size:12px;font-weight:700;color:' + r.color + '">' + r.label + '</span>' +
+              '<span class="mono" style="font-size:11px;color:#A1A1AA">(' + (r.tot === 0 ? 'ไม่ใช้ตัวช่วยเลย!' : 'ใช้ตัวช่วย ' + r.tot + ' ขั้น / ' + r.cnt + ' ด่าน') + ')</span>' +
+            '</div>' +
+            '<h1 class="stage-title" style="color:#4ADE80">ยินดีด้วย! คุณผ่านครบทั้ง 10 ด่านแล้ว</h1><p class="stage-desc">' + pay.victoryMessage + '</p><div class="code-box"><div><div class="mono" style="font-size:11px;color:#4ADE80">STEAM PRODUCT KEY</div><div class="mono" style="font-size:20px;font-weight:700;color:#fff;margin-top:4px">' + (pay.steamKey || 'YXTW2-45849-Q4DMP') + '</div></div></div>'
           : '<h1 class="stage-title" style="color:#FB923C">ไม่สามารถถอดรหัสของขวัญได้</h1><p class="stage-desc">รหัสผ่านไม่ตรงกับข้อมูลของเกมนี้</p>';
         host.appendChild(card);
         return;
@@ -803,11 +892,29 @@ export function buildStandaloneHtml(config: GameConfig): string {
       ctx.restore();
     }
 
+    function attachCrtAndBanner(vp) {
+      const crt = document.createElement('div');
+      crt.className = 'crt-overlay';
+      vp.appendChild(crt);
+      const banner = document.createElement('div');
+      banner.className = 'encounter-banner mono hidden';
+      banner.textContent = '⚠ WARNING · BOSS ENCOUNTER';
+      vp.appendChild(banner);
+      let bt = null;
+      const showEncounter = () => {
+        banner.classList.remove('hidden');
+        if (bt) clearTimeout(bt);
+        bt = setTimeout(() => banner.classList.add('hidden'), 1200);
+      };
+      return { showEncounter, clear: () => { if (bt) clearTimeout(bt); } };
+    }
+
     function mount2DStage(id, vp, hud, ctrls, getTier, triggerWin, tutApi) {
       const W = 720, H = 380;
       const canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
       vp.appendChild(canvas);
+      const crtUi = attachCrtAndBanner(vp);
       const ctx = canvas.getContext('2d');
       const ov = document.createElement('div');
       ov.className = 'overlay';
@@ -821,29 +928,35 @@ export function buildStandaloneHtml(config: GameConfig): string {
 
       const keys = {};
       const joy = { x: 0, y: 0 };
-      const act = { attack: false, dash: false, guard: false, switchRole: false, skill: false, jump: false };
+      const act = { attack: false, dash: false, guard: false, guardTouch: false, guardGraceT: 0, evadeTouch: false, switchRole: false, skill: false, jump: false, emp: false };
 
       mountJoystick(
         ctrls,
-        id === 1 ? 'horizontal' : '2d',
-        id === 1 ? 'เดินซ้าย-ขวา / ปัดขึ้นกระโดด' : 'บังคับทิศทาง (WASD)',
+        id === 1 || id === 8 ? 'horizontal' : '2d',
+        id === 1 ? 'เดิน / ปัดขึ้นโดด' : id === 8 ? 'เหวี่ยงซ้าย/ขวา' : 'บังคับทิศ (WASD)',
         (v) => { joy.x = v.x; joy.y = v.y; },
         id === 1 ? () => { act.jump = true; } : null
       );
 
-      const actBox = document.createElement('div');
-      actBox.className = 'ctrl-actions';
-      const row = document.createElement('div');
-      row.className = 'ctrl-row';
-      actBox.appendChild(row);
-      ctrls.appendChild(actBox);
-
-      if (id === 1) addTouchBtn(row, 'กระโดด (W)', 'btn-amber', () => { act.jump = true; });
-      addTouchBtn(row, id === 8 ? 'สลิง (Space)' : 'Dash/Evade (Space)', 'btn-sky', () => { act.dash = true; });
-      if (id === 1) addTouchBtn(row, 'Guard/Parry (K)', 'btn-orange', null, (h) => { act.guard = h; });
-      if (id === 3 || id === 7) addTouchBtn(row, 'สลับโหมด/ตัว (Q)', 'btn-orange', () => { act.switchRole = true; });
-      if (id === 3) addTouchBtn(row, 'Surge Nova (U)', 'btn-sky', () => { act.skill = true; });
-      addTouchBtn(row, id === 8 ? 'Air Strike (J)' : 'โจมตี (J)', 'btn-primary', () => { act.attack = true; });
+      buildActionCluster(ctrls, {
+        primary: (p) => {
+          if (id === 5) addTouchBtn(p, 'Evade', 'btn-primary btn-circle-primary', () => { act.dash = true; act.evadeTouch = true; });
+          else addTouchBtn(p, id === 8 ? 'Air Strike' : 'โจมตี', 'btn-primary btn-circle-primary', () => { act.attack = true; });
+        },
+        topRight: (p) => {
+          if (id === 1) addTouchBtn(p, 'Parry', 'btn-amber btn-sec', null, (h) => { act.guard = h; if (h) act.guardTouch = true; else if (act.guardTouch) { act.guardGraceT = 0.08; act.guardTouch = false; } });
+          else if (id === 3 || id === 7) addTouchBtn(p, 'สลับ (Q)', 'btn-amber btn-sec', () => { act.switchRole = true; });
+          else if (id === 8) addTouchBtn(p, 'สลิง', 'btn-sky btn-sec', () => { act.dash = true; });
+        },
+        midLeft: id === 1 || id === 3 || id === 7 ? (p) => {
+          if (id === 1) addTouchBtn(p, 'กระโดด', 'btn-sec', () => { act.jump = true; });
+          else if (id === 3) addTouchBtn(p, 'Nova (U)', 'btn-sky btn-sec', () => { act.skill = true; });
+          else if (id === 7) addTouchBtn(p, 'สับ EMP', 'btn-amber btn-sec', () => { act.emp = true; });
+        } : null,
+        bottomLeft: id === 1 || id === 3 || id === 7 ? (p) => {
+          addTouchBtn(p, 'Dash', 'btn-sky btn-sec', () => { act.dash = true; });
+        } : null
+      });
 
       const onKD = (e) => {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.L = true;
@@ -855,6 +968,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
         if (e.code === 'KeyK') { e.preventDefault(); act.guard = true; }
         if (e.code === 'KeyQ' || e.code === 'Tab') { e.preventDefault(); act.switchRole = true; }
         if (e.code === 'KeyU') { e.preventDefault(); act.skill = true; }
+        if (e.code === 'KeyE') { e.preventDefault(); act.emp = true; }
       };
       const onKU = (e) => {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.L = false;
@@ -868,14 +982,18 @@ export function buildStandaloneHtml(config: GameConfig): string {
 
       let playing = false, px = 150, py = id === 1 ? 305 : 190, p2x = 150, p2y = 260;
       let vx = 0, vy = 0, hp = 120, maxHp = 120, invuln = 0, facing = 1, shake = 0, slowT = 0;
-      let bx = 540, by = id === 1 ? 305 : 190, bossHp = 210, bossMax = 210, stagger = 0, stunT = 0, charge = 50, mode = 0, grapple = 0;
+      let bx = 540, by = id === 1 ? 305 : 190, bossHp = 120, bossMax = 120, stagger = 0, stunT = 0, charge = 50, mode = 0, grapple = 0;
+      let overheatT = 0, armorMode = 'ARMOR', armorCd = 5.5, reflectT = 0;
+      let mirrors = [], mirrorDownT = 0;
+      let empCd = 0, empTrapX = 360, empTrapY = 190, empSwitchX = 76, empSwitchY = 190;
+      let nextCoreIdx = 0;
       let bullets = [], pShots = [], sparks = [], popups = [], cores = [], saws = [], healOrbs = [], waves = [];
       let timerA = 1.0, timerB = 2.0, healCd = 5.0, cageCd = 4.5, plasmaT = 0, shockR = 0, shockActive = false;
       let bossWarn = 'IDLE', warnT = 0, comboLeft = 0, guardStance = false, weakMode = 'MELEE';
       let slashFlash = 0, novaFlash = 0, shotWarned = false, arcWarned = false, cageWarned = false, dodgedT = 0;
       const anchors = [{x:100,y:70},{x:225,y:62},{x:355,y:76},{x:485,y:62},{x:615,y:72}];
       const spawnSparks = (x, y, col, n) => { for (let i = 0; i < n; i++) { const a = Math.random()*Math.PI*2, s = 80+Math.random()*200; sparks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,col,life:0.35}); } };
-      const addPop = (x, y, txt, col) => popups.push({x,y,txt,col,life:0.75});
+      const addPop = (x, y, txt, col) => popups.push({x,y,txt,col,life:0.85});
       const addWave = (x, y, col, maxR) => waves.push({x,y,col,r:8,maxR:maxR||72});
 
       const resetRun = (startNow) => {
@@ -886,16 +1004,21 @@ export function buildStandaloneHtml(config: GameConfig): string {
         p2x = 160; p2y = 280;
         vx = 0; vy = 0; invuln = 0; facing = 1; shake = 0; slowT = 0; dodgedT = 0;
         bx = id === 5 ? W/2 : 535; by = id === 1 ? 305 : id === 5 ? 88 : 190;
-        bossMax = id === 1 ? 210 : id === 3 ? 320 : id === 5 ? 290 : id === 7 ? 340 : 200;
+        bossMax = id === 1 ? 120 : id === 3 ? 190 : id === 5 ? 180 : id === 7 ? 240 : 200;
         bossHp = bossMax;
-        stagger = 0; stunT = 0; charge = 50; mode = 0; grapple = 0; guardStance = false; weakMode = 'MELEE';
-        cores = [140,210,280,350,420,490,565,640].map((x, i) => ({ x, y: i%2?215:145, baseY: i%2?215:145, phase: i*0.9, alive: true }));
-        saws = [{x:200,y:160,r:18,vy:120},{x:340,y:240,r:20,vy:-135},{x:470,y:140,r:18,vy:145},{x:595,y:250,r:20,vy:-125}];
+        stagger = 0; stunT = 0; overheatT = 0; charge = 50; mode = 0; grapple = 0; guardStance = false; weakMode = 'MELEE';
+        armorMode = 'ARMOR'; armorCd = 5.0; reflectT = 0;
+        mirrors = [0, 1, 2].map((i) => ({ ang: (i * Math.PI * 2) / 3, hp: 2, alive: true, x: 0, y: 0 }));
+        mirrorDownT = 0;
+        empCd = 0; nextCoreIdx = 0;
+        cores = [125,215,310,415,515,610].map((x, i) => ({ id: i + 1, x, y: i%2?220:145, baseY: i%2?220:145, phase: i*0.9, alive: true }));
+        saws = [{x:185,y:160,r:18,vy:120},{x:320,y:240,r:20,vy:-135},{x:460,y:140,r:18,vy:145},{x:585,y:250,r:20,vy:-125}];
         bullets = []; pShots = []; sparks = []; popups = []; healOrbs = []; waves = [];
-        timerA = 1.0; timerB = 2.0; healCd = 4.2; cageCd = 4.5; plasmaT = 0; shockActive = false;
+        timerA = 1.0; timerB = 1.4; healCd = 4.2; cageCd = 4.5; plasmaT = 0; shockActive = false;
         bossWarn = 'IDLE'; warnT = 0; comboLeft = 0; slashFlash = 0; novaFlash = 0;
         shotWarned = false; arcWarned = false; cageWarned = false;
-        if (startNow !== false) { playing = true; ov.classList.add('hidden'); startBgm(id); }
+        act.guard = false; act.guardTouch = false; act.evadeTouch = false;
+        if (startNow !== false) { playing = true; ov.classList.add('hidden'); startBgm(id); crtUi.showEncounter(); }
       };
       tutApi.bindRestart((s) => resetRun(s));
       ov.querySelector('#btn-go').onclick = () => { if (tutApi.get()) tutApi.set(false, true); else resetRun(true); };
@@ -911,8 +1034,18 @@ export function buildStandaloneHtml(config: GameConfig): string {
 
         if (playing) {
           if (invuln > 0) invuln = Math.max(0, invuln - dt);
+          if (act.guardGraceT > 0) act.guardGraceT = Math.max(0, act.guardGraceT - dt);
           if (slowT > 0) slowT = Math.max(0, slowT - dt);
           if (stunT > 0) stunT = Math.max(0, stunT - dt);
+          if (overheatT > 0) overheatT = Math.max(0, overheatT - dt);
+          if (empCd > 0) empCd = Math.max(0, empCd - dt);
+          if (mirrorDownT > 0) {
+            mirrorDownT = Math.max(0, mirrorDownT - dt);
+            if (mirrorDownT === 0 && id === 5) {
+              mirrors.forEach((m) => { m.alive = true; m.hp = 2; });
+              addPop(bx, by - 45, 'MIRRORS RESTORED!', '#A855F7');
+            }
+          }
           if ((tier >= 5 || tutApi.get()) && id !== 8) hp = Math.min(maxHp, hp + 4 * dt);
 
           let mx = (keys.R ? 1 : 0) - (keys.L ? 1 : 0) + joy.x;
@@ -946,24 +1079,44 @@ export function buildStandaloneHtml(config: GameConfig): string {
             }
             if (act.attack) {
               slashFlash = 0.2;
-              cores.forEach((c) => { if (c.alive && Math.hypot(c.x - px, c.y - py) < 70) { c.alive = false; vy = -210; spawnSparks(c.x, c.y, '#FACC15', 14); addWave(c.x, c.y, '#FACC15', 60); addPop(c.x, c.y, 'CORE!', '#FACC15'); tutApi.mark(1); } });
+              for (let ci = 0; ci < cores.length; ci++) {
+                const c = cores[ci];
+                if (c.alive && Math.hypot(c.x - px, c.y - py) < 88) {
+                  if (ci === nextCoreIdx) {
+                    c.alive = false; nextCoreIdx += 1; vy = -210;
+                    spawnSparks(c.x, c.y, '#FACC15', 14); addWave(c.x, c.y, '#FACC15', 60);
+                    addPop(c.x, c.y, 'CORE #' + c.id + '!', '#FACC15'); tutApi.mark(1);
+                  } else {
+                    addPop(c.x, c.y - 16, '0 DMG · ต้อง #' + (nextCoreIdx + 1), '#EF4444');
+                  }
+                }
+              }
               if (cores.every((c) => !c.alive)) {
-                if (tutApi.get()) { addPop(W / 2, H / 2 - 20, 'ฝึกซ้อมครบ! รีเซ็ตแกนใหม่', '#38BDF8'); cores.forEach((c) => { c.alive = true; }); hp = 5; }
+                if (tutApi.get()) { addPop(W / 2, H / 2 - 20, 'ฝึกซ้อมครบ! รีเซ็ตแกนใหม่', '#38BDF8'); nextCoreIdx = 0; cores.forEach((c) => { c.alive = true; }); hp = 5; }
                 else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg2d').textContent = 'ผ่านด่านที่ 8 แล้ว!'; triggerWin(); }
               }
             }
           } else {
             if (act.dash) {
-              invuln = Math.max(invuln, tier >= 3 ? 0.36 : 0.26);
-              if (id === 1 && (bossWarn === 'RED' || shockActive)) tutApi.mark(1);
-              if (id === 5 && bullets.some((b) => Math.hypot(b.x - px, b.y - py) < 62)) {
-                slowT = 2.6; addPop(px, py - 30, 'SLOW-TIME!', '#38BDF8'); addWave(px, py, '#38BDF8', 70); tutApi.mark(0);
+              invuln = Math.max(invuln, (tier >= 3 ? 0.36 : 0.26) + (act.evadeTouch ? 0.08 : 0));
+              if (id === 1 && (bossWarn === 'RED' || bossWarn === 'RED_WAVE' || shockActive)) {
+                overheatT = Math.max(overheatT, 1.6);
+                addPop(bx, by - 48, 'OVERHEAT! (1.6s)', '#FACC15');
+                addWave(bx, by, '#FACC15', 70);
+                tutApi.mark(1);
               }
+              if (id === 5) {
+                const hitBlue = bullets.some((b) => b.kind === 'BLUE' && Math.hypot(b.x - px, b.y - py) < (act.evadeTouch ? 76 : 66));
+                if (hitBlue) {
+                  slowT = 2.2; addPop(px, py - 30, 'SLOW-TIME!', '#38BDF8'); addWave(px, py, '#38BDF8', 70); tutApi.mark(0);
+                }
+              }
+              act.evadeTouch = false;
             }
             const spd = act.dash ? 540 : 255;
             if (id === 1) {
               px = Math.max(36, Math.min(W - 36, px + mx * spd * dt));
-              if (act.jump && py >= 305) { vy = -440; if (shockActive) tutApi.mark(1); }
+              if (act.jump && py >= 305) { vy = -440; if (shockActive) { overheatT = Math.max(overheatT, 1.6); tutApi.mark(1); } }
               vy += 1050 * dt;
               py = Math.min(305, py + vy * dt);
               if (py >= 305) vy = 0;
@@ -980,26 +1133,53 @@ export function buildStandaloneHtml(config: GameConfig): string {
               mode = mode === 0 ? 1 : 0;
             }
 
+            if (id === 7 && act.emp && empCd <= 0) {
+              empCd = 7.5; addWave(empTrapX, empTrapY, '#FACC15', 110);
+              if (Math.hypot(bx - empTrapX, by - empTrapY) < 95) {
+                stunT = 4.5; shake = 0.3; addPop(bx, by - 46, 'EMP STUN 4.5s! 4x DMG', '#FACC15'); tutApi.mark(2);
+              } else {
+                addPop(empTrapX, empTrapY - 22, 'พลาด! ล่อบอสเข้าวงก่อน', '#FB923C');
+              }
+            }
+
             if (id === 3 && act.skill && charge >= 100) {
               charge -= 100; novaFlash = 0.3; bullets = []; addWave(px, py, '#38BDF8', 180); tutApi.mark(2);
               if (Math.hypot(px - bx, py - by) < 205) {
-                bossHp -= 52; spawnSparks(bx, by, '#38BDF8', 18); addPop(bx, by - 32, '-52 NOVA', '#38BDF8'); shake = 0.25;
+                if (armorMode === 'REFLECT') {
+                  addPop(bx, by - 36, 'REFLECT! 0 DMG', '#C084FC');
+                  for (let k = -1; k <= 1; k++) {
+                    const aim = Math.atan2(py - by, px - bx) + k * 0.22;
+                    bullets.push({ x: bx, y: by, vx: Math.cos(aim) * 240, vy: Math.sin(aim) * 240, kind: 'RED', dmg: 18 });
+                  }
+                } else {
+                  const nd = armorMode === 'BARRIER' ? 55 : 28;
+                  bossHp -= nd; spawnSparks(bx, by, '#38BDF8', 18);
+                  addPop(bx, by - 32, '-' + nd + (armorMode === 'BARRIER' ? ' BARRIER BREAK!' : ' NOVA'), '#38BDF8'); shake = 0.25;
+                  if (armorMode === 'BARRIER') { armorMode = 'ARMOR'; armorCd = 4.5; }
+                }
               }
             }
 
             if (id === 5) {
               dodgedT += dt; if (dodgedT > 7) tutApi.mark(2);
+              mirrors.forEach((m, mi) => { m.ang += (slowT > 0 ? 0.5 : 1.7) * dt; m.x = bx + Math.cos(m.ang) * 58; m.y = by + Math.sin(m.ang) * 44; });
               timerA -= dt;
               if (timerA <= 0) {
-                timerA = 0.19;
+                timerA = 0.2;
                 const dx = bx - px, dy = by - py, d = Math.hypot(dx, dy) || 1;
-                pShots.push({ x: px, y: py, vx: (dx / d) * 540, vy: (dy / d) * 540, dmg: slowT > 0 ? 5 : 1 });
+                pShots.push({ x: px, y: py, vx: (dx / d) * 540, vy: (dy / d) * 540, dmg: mirrorDownT > 0 ? 16 : slowT > 0 ? 1 : 0 });
               }
             } else if (act.attack) {
               slashFlash = 0.18;
+              if (id === 7 && Math.hypot(px - empSwitchX, py - empSwitchY) < 55 && empCd <= 0) {
+                empCd = 7.5; addWave(empTrapX, empTrapY, '#FACC15', 110);
+                if (Math.hypot(bx - empTrapX, by - empTrapY) < 95) {
+                  stunT = 4.5; shake = 0.3; addPop(bx, by - 46, 'EMP STUN 4.5s! 4x DMG', '#FACC15'); tutApi.mark(2);
+                } else addPop(empTrapX, empTrapY - 22, 'ล่อบอสเข้าวง EMP ก่อน!', '#FB923C');
+              }
               if (id === 7 && mode === 1) {
                 const dx = bx - px, dy = by - py, d = Math.hypot(dx, dy) || 1;
-                pShots.push({ x: px, y: py, vx: (dx / d) * 500, vy: (dy / d) * 500, dmg: weakMode === 'RANGED' ? 16 : 9 });
+                pShots.push({ x: px, y: py, vx: (dx / d) * 500, vy: (dy / d) * 500, dmg: stunT > 0 ? 22 : tier >= 5 ? 12 : 4 });
               } else {
                 if (id === 7) {
                   for (let oi = healOrbs.length - 1; oi >= 0; oi--) {
@@ -1009,28 +1189,62 @@ export function buildStandaloneHtml(config: GameConfig): string {
                     }
                   }
                 }
-                if (Math.hypot(px - bx, py - by) < 118) {
-                  let dmg = stunT > 0 ? 28 : 16;
-                  if (id === 1 && guardStance && stunT <= 0 && bossWarn === 'IDLE' && Math.abs(px - bx) < 95 && py > 280) {
-                    dmg = 3; addPop(bx, by - 45, 'GUARDED!', '#FB923C'); spawnSparks(bx, by - 25, '#FB923C', 6);
+                if (Math.hypot(px - bx, py - by) < 120) {
+                  let dmg = 0;
+                  if (id === 1) {
+                    if (overheatT > 0 || stunT > 0) {
+                      dmg = 38 + Math.floor(Math.random() * 8);
+                      tutApi.mark(2);
+                    } else if (tier >= 5) {
+                      dmg = 12;
+                    } else {
+                      dmg = 0;
+                      addPop(bx, by - 45, 'IMMUNE! (0 DMG)', '#FB923C');
+                      spawnSparks(bx, by - 25, '#FB923C', 6);
+                    }
+                  } else if (id === 3) {
+                    if (armorMode === 'REFLECT') {
+                      dmg = 0;
+                      addPop(bx, by - 42, 'REFLECT! 0 DMG', '#C084FC');
+                      for (let k = -1; k <= 1; k++) {
+                        const aim = Math.atan2(py - by, px - bx) + k * 0.24;
+                        bullets.push({ x: bx, y: by, vx: Math.cos(aim) * 240, vy: Math.sin(aim) * 240, kind: 'RED', dmg: 18 });
+                      }
+                    } else if (armorMode === 'BARRIER') {
+                      dmg = tier >= 5 ? 9 : 0;
+                      if (dmg === 0) addPop(bx, by - 42, 'BARRIER! ใช้ Nova (U)', '#38BDF8');
+                    } else if (armorMode === 'ARMOR') {
+                      dmg = mode === 1 ? 28 : (tier >= 5 ? 9 : 0);
+                      if (dmg === 0) addPop(bx, by - 42, 'ARMOR! กด Q สลับ Breaker', '#F59E0B');
+                    }
+                  } else if (id === 7) {
+                    const baseD = weakMode === 'MELEE' ? 5 : 3;
+                    dmg = stunT > 0 ? baseD * 4 + 8 : tier >= 5 ? 14 : baseD;
+                    if (stunT <= 0 && tier < 5) addPop(bx, by - 44, 'เกราะหนา! ล่อเข้า EMP', '#94A3B8');
+                  } else {
+                    dmg = stunT > 0 ? 28 : 16;
                   }
-                  if (id === 7 && weakMode === 'MELEE') dmg = 24;
-                  bossHp -= dmg;
-                  charge = Math.min(200, charge + 22);
-                  stagger = Math.min(100, stagger + 14);
-                  if (id === 3 || id === 7) tutApi.mark(id === 3 ? 1 : 2);
-                  if (stagger >= 100 && stunT <= 0) { stunT = 3.2; guardStance = false; addPop(bx, by - 60, 'STAGGER!', '#FACC15'); addWave(bx, by, '#FACC15', 90); if (id === 1) tutApi.mark(2); }
-                  spawnSparks(bx, by - 15, '#38BDF8', 10); addWave(bx, by - 15, '#38BDF8', 46);
-                  addPop(bx, by - 30, '-' + dmg, '#6EE7B7');
+                  if (dmg > 0) {
+                    bossHp -= dmg;
+                    charge = Math.min(200, charge + (id === 3 && mode === 0 ? 28 : 20));
+                    stagger = Math.min(100, stagger + 14);
+                    if (id === 3 || id === 7) tutApi.mark(id === 3 ? 1 : 2);
+                    if (stagger >= 100 && stunT <= 0) { stunT = 3.2; overheatT = 3.2; stagger = 0; addPop(bx, by - 60, 'STAGGER!', '#FACC15'); addWave(bx, by, '#FACC15', 90); }
+                    spawnSparks(bx, by - 15, '#38BDF8', 10); addWave(bx, by - 15, '#38BDF8', 46);
+                    addPop(bx, by - 30, '-' + dmg, '#6EE7B7');
+                  } else if (id === 3 && mode === 0 && armorMode === 'BARRIER') {
+                    charge = Math.min(200, charge + 22);
+                    addPop(px, py - 24, '+เกจ Nova', '#38BDF8');
+                  }
                 }
               }
             }
 
             if (id === 1) {
-              if (stunT <= 0) {
+              if (stunT <= 0 && overheatT <= 0) {
                 const dist = Math.abs(bx - px);
                 if (bossWarn === 'IDLE') {
-                  guardStance = dist > 90;
+                  guardStance = true;
                   if (dist > 88) bx += Math.sign(px - bx) * 150 * dt;
                   timerA -= dt;
                   if (timerA <= 0) {
@@ -1047,8 +1261,12 @@ export function buildStandaloneHtml(config: GameConfig): string {
                       shockActive = true; shockR = 24; shake = 0.22; bossWarn = 'IDLE';
                     } else {
                       if (Math.abs(px - bx) < 120 && py > 250 && invuln <= 0) {
-                        if (bossWarn === 'AMBER' && act.guard) { stagger = Math.min(100, stagger + 35); addPop(px, py - 40, 'PARRY!', '#FACC15'); spawnSparks(px, py - 20, '#FACC15', 12); addWave(px, py - 20, '#FACC15', 65); tutApi.mark(0); }
-                        else { hp = Math.max(0, hp - (bossWarn === 'RED' ? 32 : 20)); invuln = 0.42; shake = 0.25; spawnSparks(px, py - 20, '#EF4444', 10); }
+                        if (bossWarn === 'AMBER' && (act.guard || act.guardGraceT > 0)) {
+                          stagger = Math.min(100, stagger + 50); overheatT = 1.6;
+                          addPop(px, py - 42, 'PARRY! OVERHEAT', '#FACC15'); spawnSparks(px, py - 20, '#FACC15', 14); addWave(px, py - 20, '#FACC15', 70); tutApi.mark(0);
+                        } else {
+                          hp = Math.max(0, hp - (bossWarn === 'RED' ? 32 : 20)); invuln = 0.42; shake = 0.25; spawnSparks(px, py - 20, '#EF4444', 10);
+                        }
                       }
                       if (bossWarn === 'AMBER' && comboLeft > 1) { comboLeft -= 1; warnT = 0.44; bx += Math.sign(px - bx) * 40; sfxWarn('AMBER'); }
                       else bossWarn = 'IDLE';
@@ -1062,22 +1280,30 @@ export function buildStandaloneHtml(config: GameConfig): string {
                 if (shockR > 420) shockActive = false;
               }
             } else {
+              if (id === 3) {
+                armorCd -= dt;
+                if (armorCd <= 0) {
+                  if (armorMode === 'ARMOR') { armorMode = 'BARRIER'; armorCd = 5.5; }
+                  else if (armorMode === 'BARRIER') { armorMode = 'REFLECT'; armorCd = 2.5; addPop(bx, by - 45, 'REFLECT! ห้ามตี!', '#C084FC'); }
+                  else { armorMode = 'ARMOR'; armorCd = 5.0; }
+                }
+              }
               const effDt = dt * (slowT > 0 ? 0.35 : 1);
-              bx = (id === 5 ? W / 2 : 500) + Math.sin(now * 0.0012) * 115;
+              bx = (id === 5 ? W / 2 : 480) + Math.sin(now * 0.0012) * 115;
               if (id !== 5) by = H / 2 + Math.cos(now * 0.0015) * 95;
               timerB -= effDt;
               if (timerB <= 0.36 && !shotWarned) { shotWarned = true; sfxWarn('SHOT'); }
               if (timerB <= 0) {
                 shotWarned = false;
-                timerB = id === 5 ? 0.48 : 0.96;
-                const bSpd = tier >= 3 ? 135 : 190;
-                const cnt = id === 5 ? 5 : 4;
+                timerB = id === 5 ? 0.56 : 0.96;
+                const bSpd = tier >= 3 ? 135 : 185;
+                const cnt = id === 5 ? 6 : 4;
                 for (let k = 0; k < cnt; k++) {
                   const a = now * 0.002 + (k * Math.PI * 2) / cnt;
-                  bullets.push({ x: bx, y: by, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd });
+                  bullets.push({ x: bx, y: by, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd, kind: id === 5 ? 'BLUE' : 'RED', dmg: 15 });
                 }
                 const aim = Math.atan2(py - by, px - bx);
-                bullets.push({ x: bx, y: by, vx: Math.cos(aim) * (bSpd + 35), vy: Math.sin(aim) * (bSpd + 35) });
+                bullets.push({ x: bx, y: by, vx: Math.cos(aim) * (bSpd + 45), vy: Math.sin(aim) * (bSpd + 45), kind: 'RED', dmg: id === 5 ? 25 : 15 });
               }
               if (id === 7) {
                 healCd -= dt;
@@ -1092,6 +1318,23 @@ export function buildStandaloneHtml(config: GameConfig): string {
             for (let i = pShots.length - 1; i >= 0; i--) {
               const s = pShots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
               let hitSomething = false;
+              if (id === 5) {
+                for (let mi = 0; mi < mirrors.length; mi++) {
+                  const m = mirrors[mi];
+                  if (m.alive && Math.hypot(s.x - m.x, s.y - m.y) < 20) {
+                    if (slowT > 0 || tier >= 5) {
+                      m.hp -= 1; spawnSparks(m.x, m.y, '#38BDF8', 8);
+                      if (m.hp <= 0) {
+                        m.alive = false; addPop(m.x, m.y - 16, 'MIRROR SHATTER!', '#FACC15');
+                        if (mirrors.every((mm) => !mm.alive)) { mirrorDownT = 5.0; addPop(bx, by - 45, 'VULNERABLE 5s!', '#FACC15'); tutApi.mark(1); }
+                      }
+                    } else {
+                      addPop(m.x, m.y - 14, '0 DMG · ต้อง Slow-Time!', '#94A3B8');
+                    }
+                    hitSomething = true; break;
+                  }
+                }
+              }
               if (id === 7) {
                 for (let oi = healOrbs.length - 1; oi >= 0; oi--) {
                   if (Math.hypot(s.x - healOrbs[oi].x, s.y - healOrbs[oi].y) < 22) { spawnSparks(healOrbs[oi].x, healOrbs[oi].y, '#22C55E', 10); healOrbs.splice(oi, 1); hitSomething = true; tutApi.mark(1); break; }
@@ -1099,17 +1342,22 @@ export function buildStandaloneHtml(config: GameConfig): string {
               }
               if (hitSomething) { pShots.splice(i, 1); continue; }
               if (Math.hypot(s.x - bx, s.y - by) < 32) {
-                bossHp -= s.dmg || 3; spawnSparks(bx, by, '#38BDF8', 5);
-                if (id === 5 && slowT > 0) tutApi.mark(1);
-                if (id === 7) tutApi.mark(2);
-                if (s.dmg >= 5) addPop(bx, by - 25, '-' + s.dmg, '#38BDF8');
+                if (id === 5 && mirrorDownT <= 0 && tier < 5) {
+                  addPop(bx, by - 28, '0 DMG! พังกระจก 3 บานก่อน', '#94A3B8');
+                } else {
+                  const sd = id === 5 && mirrorDownT <= 0 && tier >= 5 ? 5 : (s.dmg || 4);
+                  bossHp -= sd; spawnSparks(bx, by, '#38BDF8', 5);
+                  if (id === 5) tutApi.mark(1);
+                  if (id === 7) tutApi.mark(2);
+                  if (sd >= 5) addPop(bx, by - 25, '-' + sd, '#38BDF8');
+                }
                 pShots.splice(i, 1);
               } else if (s.x < 0 || s.x > W || s.y < 0 || s.y > H) pShots.splice(i, 1);
             }
             const bEffDt = dt * (slowT > 0 ? 0.35 : 1);
             for (let i = bullets.length - 1; i >= 0; i--) {
               const b = bullets[i]; b.x += b.vx * bEffDt; b.y += b.vy * bEffDt;
-              if (Math.hypot(b.x - px, b.y - py) < 16 && invuln <= 0) { hp = Math.max(0, hp - 15); invuln = 0.4; shake = 0.2; spawnSparks(px, py, '#EF4444', 8); bullets.splice(i, 1); }
+              if (Math.hypot(b.x - px, b.y - py) < 16 && invuln <= 0) { hp = Math.max(0, hp - (b.dmg || 15)); invuln = 0.4; shake = 0.2; spawnSparks(px, py, '#EF4444', 8); bullets.splice(i, 1); }
               else if (b.x < -25 || b.x > W + 25 || b.y < -25 || b.y > H + 25) bullets.splice(i, 1);
             }
             if (bossHp <= 0) {
@@ -1121,7 +1369,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
               else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg2d').textContent = 'พลังชีวิตหมด ลองใหม่'; }
             }
           }
-          act.attack = false; act.dash = false; act.switchRole = false; act.skill = false; act.jump = false;
+          act.attack = false; act.dash = false; act.switchRole = false; act.skill = false; act.jump = false; act.emp = false;
         }
 
         for (let i = sparks.length - 1; i >= 0; i--) { const sp = sparks[i]; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt; if (sp.life <= 0) sparks.splice(i, 1); }
@@ -1137,6 +1385,21 @@ export function buildStandaloneHtml(config: GameConfig): string {
           ctx.fillStyle = getHazardPat(ctx) || '#F59E0B'; ctx.fillRect(0, 305, W, 8);
           ctx.strokeStyle = '#38BDF8'; ctx.beginPath(); ctx.moveTo(0, 305); ctx.lineTo(W, 305); ctx.stroke();
         }
+        if (id === 7) {
+          const inZone = Math.hypot(bx - empTrapX, by - empTrapY) < 95;
+          ctx.save();
+          ctx.strokeStyle = inZone ? '#FACC15' : '#38BDF8'; ctx.lineWidth = inZone ? 3.5 : 2;
+          ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(empTrapX, empTrapY, 85, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = inZone ? 'rgba(250,204,21,0.14)' : 'rgba(56,189,248,0.06)'; ctx.fill();
+          ctx.fillStyle = inZone ? '#FACC15' : '#94A3B8'; ctx.font = '700 11px "JetBrains Mono",monospace';
+          ctx.fillText('EMP TRAP ZONE', empTrapX - 46, empTrapY + 72);
+          ctx.fillStyle = empCd <= 0 ? '#FACC15' : '#475569';
+          ctx.fillRect(empSwitchX - 14, empSwitchY - 14, 28, 28);
+          ctx.strokeStyle = '#fff'; ctx.strokeRect(empSwitchX - 14, empSwitchY - 14, 28, 28);
+          ctx.fillStyle = '#090B0E'; ctx.fillText('E', empSwitchX - 4, empSwitchY + 4);
+          ctx.restore();
+        }
         if (id === 8) {
           ctx.fillStyle = '#7F1D1D'; ctx.fillRect(0, H - 20, W, 20);
           ctx.fillStyle = getHazardPat(ctx) || '#F59E0B'; ctx.fillRect(0, H - 24, W, 5);
@@ -1144,11 +1407,35 @@ export function buildStandaloneHtml(config: GameConfig): string {
           if (plasmaT >= 3.2 && plasmaT <= 4.2) { const p = (plasmaT - 3.2) / 1.0; drawTelegraphSpark(ctx, 26, 285, 'RED', p, 18); drawTelegraphSpark(ctx, W - 26, 285, 'RED', p, 18); }
           anchors.forEach((a, i) => { drawGlow(ctx, a.x, a.y, 18, grapple === i ? '#38BDF8' : '#64748B', 0.45); ctx.fillStyle = grapple === i ? '#38BDF8' : '#475569'; ctx.beginPath(); ctx.arc(a.x, a.y, 8, 0, Math.PI * 2); ctx.fill(); });
           if (grapple >= 0) { ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(anchors[grapple].x, anchors[grapple].y); ctx.stroke(); ctx.lineWidth = 1; }
-          cores.forEach((c) => { if (c.alive) { drawGlow(ctx, c.x, c.y, 24, '#FACC15', 0.55); ctx.fillStyle = '#FACC15'; ctx.beginPath(); ctx.arc(c.x, c.y, 10, 0, Math.PI*2); ctx.fill(); } });
+          cores.forEach((c, ci) => {
+            if (!c.alive) return;
+            const active = ci === nextCoreIdx;
+            drawGlow(ctx, c.x, c.y, active ? 28 : 16, active ? '#FACC15' : '#475569', active ? 0.65 : 0.25);
+            ctx.fillStyle = active ? '#FACC15' : '#475569';
+            ctx.beginPath(); ctx.arc(c.x, c.y, active ? 13 : 10, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#090B0E'; ctx.font = '700 11px "JetBrains Mono",monospace';
+            ctx.fillText('#' + c.id, c.x - 7, c.y + 4);
+          });
           saws.forEach((s) => { drawGlow(ctx, s.x, s.y, s.r + 14, '#EF4444', 0.5); ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); });
         } else {
           const bYVis = by - (id === 1 ? 26 : 0);
-          drawBoss2D(ctx, bx, bYVis, id, bossWarn, guardStance, stunT, now);
+          drawBoss2D(ctx, bx, bYVis, id, bossWarn, id === 1 && guardStance && overheatT <= 0, stunT, now);
+          if (id === 3) {
+            const aCol = armorMode === 'ARMOR' ? '#F59E0B' : armorMode === 'BARRIER' ? '#38BDF8' : '#C084FC';
+            ctx.save(); ctx.strokeStyle = aCol; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(bx, bYVis, 38, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = aCol; ctx.font = '700 11px "JetBrains Mono",monospace';
+            ctx.fillText(armorMode, bx - 24, bYVis - 44);
+            ctx.restore();
+          }
+          if (id === 5) {
+            mirrors.forEach((m) => {
+              if (!m.alive) return;
+              drawGlow(ctx, m.x, m.y, 18, slowT > 0 ? '#38BDF8' : '#A855F7', 0.55);
+              ctx.fillStyle = slowT > 0 ? '#7DD3FC' : '#C084FC';
+              ctx.beginPath(); ctx.moveTo(m.x, m.y - 10); ctx.lineTo(m.x + 8, m.y); ctx.lineTo(m.x, m.y + 10); ctx.lineTo(m.x - 8, m.y); ctx.closePath(); ctx.fill();
+            });
+          }
           if (id === 1 && bossWarn !== 'IDLE') {
             drawTelegraphSpark(ctx, bx, bYVis - 34, bossWarn === 'AMBER' ? 'AMBER' : 'RED', 1 - warnT / 0.65, 22);
           }
@@ -1170,7 +1457,10 @@ export function buildStandaloneHtml(config: GameConfig): string {
 
         if (novaFlash > 0) { drawGlow(ctx, px, py, 195, '#38BDF8', novaFlash * 1.4); }
         pShots.forEach((s) => { drawGlow(ctx, s.x, s.y, 12, '#38BDF8', 0.65); ctx.fillStyle = '#E0F2FE'; ctx.beginPath(); ctx.arc(s.x, s.y, 4.5, 0, Math.PI * 2); ctx.fill(); });
-        bullets.forEach((b) => { drawGlow(ctx, b.x, b.y, 14, '#FB7185', 0.55); ctx.fillStyle = '#FB7185'; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); });
+        bullets.forEach((b) => {
+          const bc = b.kind === 'BLUE' ? '#38BDF8' : '#FB7185';
+          drawGlow(ctx, b.x, b.y, 14, bc, 0.6); ctx.fillStyle = bc; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill();
+        });
 
         const pYVis = py - (id === 1 ? 18 : 0);
         drawHero2D(ctx, px, pYVis, facing, mode, act.guard, act.dash, slashFlash, now);
@@ -1180,24 +1470,39 @@ export function buildStandaloneHtml(config: GameConfig): string {
           ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
         });
         sparks.forEach((sp) => { ctx.fillStyle = sp.col; ctx.globalAlpha = Math.max(0, sp.life * 2.5); ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4); ctx.globalAlpha = 1; });
-        popups.forEach((p) => { ctx.fillStyle = p.col; ctx.font = '700 13px "JetBrains Mono",monospace'; ctx.fillText(p.txt, p.x - 16, p.y); });
+        popups.forEach((p) => { ctx.fillStyle = p.col; ctx.font = '700 13px "JetBrains Mono",monospace'; ctx.fillText(p.txt, p.x - 22, p.y); });
         ctx.restore();
 
         hud.textContent = (tutApi.get() ? '[TUTORIAL] · ' : '') + (id === 8
-          ? 'LIFE: ' + hp + ' · แกนทองเหลือ: ' + cores.filter((c) => c.alive).length + '/8'
-          : 'HP: ' + Math.ceil(hp) + '/' + maxHp + ' · BOSS: ' + Math.max(0, Math.ceil(bossHp)) + '/' + bossMax + (id === 3 ? ' · NOVA: ' + Math.floor(charge) + '/200' : id === 7 ? ' · WEAK: ' + weakMode : ''));
+          ? 'LIFE: ' + hp + ' · แกนต่อไป: #' + Math.min(6, nextCoreIdx + 1) + ' · เหลือ: ' + cores.filter((c) => c.alive).length + '/6'
+          : 'HP: ' + Math.ceil(hp) + '/' + maxHp + ' · BOSS: ' + Math.max(0, Math.ceil(bossHp)) + '/' + bossMax +
+            (id === 1 ? (overheatT > 0 ? ' · OVERHEAT!' : ' · STAGGER: ' + Math.floor(stagger) + '%') :
+             id === 3 ? ' · เกราะ: ' + armorMode + ' · NOVA: ' + Math.floor(charge) + '/100' :
+             id === 5 ? (mirrorDownT > 0 ? ' · VULNERABLE ' + mirrorDownT.toFixed(1) + 's' : ' · MIRRORS: ' + mirrors.filter((m) => m.alive).length + '/3' + (slowT > 0 ? ' · SLOW-TIME!' : '')) :
+             id === 7 ? ' · EMP: ' + (empCd <= 0 ? 'READY' : empCd.toFixed(1) + 's') + (stunT > 0 ? ' · 4x STUN!' : '') : ''));
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
-      return () => { cancelAnimationFrame(raf); stopBgm(); window.removeEventListener('keydown', onKD); window.removeEventListener('keyup', onKU); };
+      return () => { crtUi.clear(); cancelAnimationFrame(raf); stopBgm(); window.removeEventListener('keydown', onKD); window.removeEventListener('keyup', onKU); };
     }
 
     function mount3DStage(id, vp, hud, ctrls, getTier, triggerWin, tutApi) {
       vp.classList.add('v3d');
       const hint = document.createElement('div');
       hint.className = 'vp-hint mono';
-      hint.textContent = id === 4 ? 'ลากนิ้วบนจอเพื่อบังคับยาน' : 'ลากนิ้วบนจอหมุนกล้อง · Q/E';
+      hint.textContent = id === 2 ? 'ลากนิ้วบนจอเพื่อบังคับยาน' : 'ลากนิ้วบนจอหมุนกล้อง · Q/E';
       vp.appendChild(hint);
+
+      const crtUi = attachCrtAndBanner(vp);
+
+      const clashEl = document.createElement('div');
+      clashEl.className = 'clash-box hidden';
+      clashEl.innerHTML =
+        '<div class="mono" style="font-size:12px;font-weight:700;color:#FACC15">⚡ FINAL CLASH · LIMIT BREAK! (J)</div>' +
+        '<div class="clash-track"><div class="clash-win" style="left:42%;width:22%"></div><div class="clash-cur" id="clash-cur"></div></div>' +
+        '<div class="mono" style="font-size:10px;color:#D4D4D8">กด โจมตี (J) ให้ขีดขาวตรงช่องสีทอง!</div>';
+      vp.appendChild(clashEl);
+      const clashCur = clashEl.querySelector('#clash-cur');
 
       const ov = document.createElement('div');
       ov.className = 'overlay';
@@ -1224,7 +1529,6 @@ export function buildStandaloneHtml(config: GameConfig): string {
       const rim = new THREE.DirectionalLight(0x38bdf8, 0.95); rim.position.set(-12, 8, -14); scene.add(rim);
       const camera = new THREE.PerspectiveCamera(54, (vp.clientWidth || 640) / (vp.clientHeight || 360), 0.1, 110);
 
-      // Procedural WebGL CanvasTextures with clean disposal tracking
       const createdTextures = [];
       const mkTex = (w, h, drawFn, repX, repY) => {
         const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -1235,8 +1539,8 @@ export function buildStandaloneHtml(config: GameConfig): string {
         createdTextures.push(t);
         return t;
       };
-      const accentHex = id === 2 ? 0xf97316 : id === 10 ? 0xa855f7 : id === 9 ? 0xf59e0b : 0x38bdf8;
-      const accentCss = id === 2 ? '#F97316' : id === 10 ? '#A855F7' : id === 9 ? '#F59E0B' : '#38BDF8';
+      const accentHex = id === 4 ? 0xf97316 : id === 10 ? 0xa855f7 : id === 9 ? 0xf59e0b : 0x38bdf8;
+      const accentCss = id === 4 ? '#F97316' : id === 10 ? '#A855F7' : id === 9 ? '#F59E0B' : '#38BDF8';
       const armorTex = mkTex(128, 128, (x, w, h) => {
         x.fillStyle = '#1E293B'; x.fillRect(0, 0, w, h);
         x.strokeStyle = '#334155'; x.lineWidth = 3; x.strokeRect(4, 4, w - 8, h - 8);
@@ -1274,7 +1578,6 @@ export function buildStandaloneHtml(config: GameConfig): string {
         x.strokeStyle = accentCss; x.globalAlpha = 0.2; x.strokeRect(4, 4, w - 8, h - 8);
       }, 6, 6);
 
-      // Arena floor + cliff/pillar surround
       const floor = new THREE.Mesh(
         new THREE.CylinderGeometry(12.2, 12.6, 0.4, 36),
         new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.65, metalness: 0.35 })
@@ -1290,7 +1593,22 @@ export function buildStandaloneHtml(config: GameConfig): string {
         m.rotation.y = -a; scene.add(m);
       }
 
-      // Articulated 3D Hero Striker
+      // Stage 6 platforms + Stage 9 stone pillars
+      const PLATFORMS_6 = [[-5.6, 0], [5.6, 0], [0, -5.6], [0, 5.6]];
+      if (id === 6) {
+        PLATFORMS_6.forEach(([px0, pz0]) => {
+          const pm = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.5, 1.0, 8), new THREE.MeshStandardMaterial({ map: basaltTex, color: 0x38bdf8, roughness: 0.5 }));
+          pm.position.set(px0, 0.5, pz0); scene.add(pm);
+        });
+      }
+      const PILLARS_9 = [[-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]];
+      if (id === 9) {
+        PILLARS_9.forEach(([px0, pz0]) => {
+          const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 3.6, 8), new THREE.MeshStandardMaterial({ map: basaltTex, color: 0x94a3b8, roughness: 0.7 }));
+          pm.position.set(px0, 1.8, pz0); scene.add(pm);
+        });
+      }
+
       const playerM = new THREE.Group();
       const pArmorMat = new THREE.MeshStandardMaterial({ map: armorTex, color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.25, metalness: 0.55, roughness: 0.35 });
       const pBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.8, 0.5), pArmorMat); pBody.position.y = 0.88;
@@ -1305,7 +1623,6 @@ export function buildStandaloneHtml(config: GameConfig): string {
       pBlade.position.set(0.5, 0.9, 0.45);
       playerM.add(pBody, pLegL, pLegR, pPaulL, pPaulR, pHead, pVisor, pBlade); scene.add(playerM);
 
-      // Articulated 3D Boss Rig
       const bossM = new THREE.Group();
       const bArmorMat = new THREE.MeshStandardMaterial({ map: armorTex, color: 0x64748b, metalness: 0.78, roughness: 0.28 });
       const bHull = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.9, 8), bArmorMat); bHull.position.y = 1.25;
@@ -1313,16 +1630,38 @@ export function buildStandaloneHtml(config: GameConfig): string {
       const bPodR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.9), bArmorMat); bPodR.position.set(1.3, 1.55, 0);
       const bCrown = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.1, 8, 24), new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 1.0 }));
       bCrown.rotation.x = Math.PI / 2; bCrown.position.y = 2.35;
-      const bCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 0), new THREE.MeshStandardMaterial({ color: id === 2 ? 0x22c55e : accentHex, emissive: id === 2 ? 0x22c55e : accentHex, emissiveIntensity: 1.4 }));
-      bCore.position.set(0, 1.32, id === 2 ? -1.08 : 0.92);
+      const bCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 0), new THREE.MeshStandardMaterial({ color: id === 4 ? 0x22c55e : accentHex, emissive: id === 4 ? 0x22c55e : accentHex, emissiveIntensity: 1.4 }));
+      bCore.position.set(0, 1.32, id === 4 ? -1.08 : 0.92);
       const bShield = new THREE.Mesh(new THREE.SphereGeometry(2.35, 24, 16), new THREE.MeshBasicMaterial({ map: hexTex, color: 0x38bdf8, transparent: true, opacity: 0.62, side: THREE.DoubleSide }));
       bShield.position.y = 1.3; bShield.visible = false;
       bossM.add(bHull, bPodL, bPodR, bCrown, bCore, bShield); scene.add(bossM);
 
+      // Stage 2 pods / Stage 6 numbered crystals / Stage 9 medic drone
+      const skyPods = id === 2 ? [-4.2, -1.6, 1.6, 4.2].map((ox, i) => {
+        const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.9 }));
+        m.position.set(ox, 1.8 + (i % 2) * 0.9, -2.5); scene.add(m);
+        return { m, ox, hp: 2, alive: true, shielded: i % 2 === 1 };
+      }) : [];
+      const spireCrystals = id === 6 ? [0, 1, 2, 3].map((i) => {
+        const g = new THREE.Group();
+        const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 0.9 }));
+        const lTex = mkTex(64, 64, (cx, w, h) => {
+          cx.fillStyle = '#090B0E'; cx.beginPath(); cx.arc(32, 32, 26, 0, Math.PI * 2); cx.fill();
+          cx.strokeStyle = i === 0 ? '#FACC15' : '#38BDF8'; cx.lineWidth = 4; cx.stroke();
+          cx.fillStyle = '#FFFFFF'; cx.font = '700 28px "JetBrains Mono",monospace'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+          cx.fillText('#' + (i + 1), 32, 33);
+        });
+        const spMat = new THREE.SpriteMaterial({ map: lTex });
+        const sp = new THREE.Sprite(spMat); sp.position.set(0, 1.15, 0); sp.scale.set(1.1, 1.1, 1);
+        g.add(m, sp); scene.add(g);
+        return { g, m, ang: (i * Math.PI) / 2, hp: 2, alive: true };
+      }) : [];
+      const medicDrone = id === 9 ? new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 1.2 })) : null;
+      if (medicDrone) { medicDrone.position.set(0, 2.2, 0); medicDrone.visible = false; scene.add(medicDrone); }
+
       const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 36), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
       shockRing.rotation.x = -Math.PI / 2; shockRing.position.y = 0.08; shockRing.visible = false; scene.add(shockRing);
 
-      // Hit/Burst Shockwave Ripple Pool
       const vfxPool = Array.from({ length: 6 }, () => {
         const m = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 28), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
         m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m);
@@ -1356,29 +1695,38 @@ export function buildStandaloneHtml(config: GameConfig): string {
       const bossBeacon = mkBeacon(), shotBeacon = mkBeacon();
 
       const keys = {}; const joy = { x: 0, y: 0 };
-      const act = { atk: false, dash: false, jump: false, guard: false, burst: false };
+      const act = { atk: false, dash: false, jump: false, guard: false, guardTouch: false, guardGraceT: 0, burst: false };
       let autoCam = true;
       let camAngle = 0;
 
       mountJoystick(ctrls, '2d', 'เดินรอบทิศ (WASD)', (v) => { joy.x = v.x; joy.y = v.y; });
-      const actBox = document.createElement('div'); actBox.className = 'ctrl-actions';
-      const camBar = document.createElement('div'); camBar.style.cssText = 'display:flex;justify-content:space-between;gap:6px;';
+      const camBar = document.createElement('div'); camBar.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;';
       const autoBtn = addTouchBtn(camBar, 'Auto-Cam: ON', 'btn-sky', () => { autoCam = !autoCam; autoBtn.textContent = 'Auto-Cam: ' + (autoCam ? 'ON' : 'OFF'); });
-      autoBtn.style.minHeight = '34px';
-      const qBtn = addTouchBtn(camBar, '↺ Q', '', null, (h) => { keys.Q = h; }); qBtn.style.minHeight = '34px';
-      const eBtn = addTouchBtn(camBar, 'E ↻', '', null, (h) => { keys.E = h; }); eBtn.style.minHeight = '34px';
-      actBox.appendChild(camBar);
+      autoBtn.style.cssText = 'min-height:32px;padding:4px 8px;font-size:11px;';
+      const qBtn = addTouchBtn(camBar, '↺ Q', '', null, (h) => { keys.Q = h; }); qBtn.style.cssText = 'min-height:32px;padding:4px 8px;font-size:11px;';
+      const eBtn = addTouchBtn(camBar, 'E ↻', '', null, (h) => { keys.E = h; }); eBtn.style.cssText = 'min-height:32px;padding:4px 8px;font-size:11px;';
 
-      const row = document.createElement('div'); row.className = 'ctrl-row';
-      actBox.appendChild(row);
-      ctrls.appendChild(actBox);
-
-      if (id === 6 || id === 10) addTouchBtn(row, 'กระโดด (Space)', 'btn-amber', () => { act.jump = true; });
-      addTouchBtn(row, id === 4 ? 'Roll (Shift)' : 'Dash (Shift)', 'btn-sky', () => { act.dash = true; });
-      if (id === 10) addTouchBtn(row, 'Guard/Parry (K)', 'btn-orange', null, (h) => { act.guard = h; });
-      addTouchBtn(row, id === 4 || id === 6 ? 'ยิง (J)' : 'โจมตี (J)', 'btn-primary', () => { act.atk = true; });
-      let burstBtn = null;
-      if (id === 10) burstBtn = addTouchBtn(row, 'Burst พังโล่ (U)', 'btn-orange', () => { act.burst = true; });
+      let atkBtn = null, burstBtn = null;
+      buildActionCluster(ctrls, {
+        topSlot: camBar,
+        primary: (p) => {
+          atkBtn = addTouchBtn(p, id === 2 || id === 6 ? 'ยิง (J)' : 'โจมตี (J)', 'btn-primary btn-circle-primary', () => { act.atk = true; });
+        },
+        topRight: (p) => {
+          if (id === 10) addTouchBtn(p, 'Parry', 'btn-amber btn-sec', null, (h) => { act.guard = h; if (h) act.guardTouch = true; else if (act.guardTouch) { act.guardGraceT = 0.08; act.guardTouch = false; } });
+          else if (id === 6) addTouchBtn(p, 'กระโดด', 'btn-amber btn-sec', () => { act.jump = true; });
+          else addTouchBtn(p, id === 2 ? 'Roll' : 'Dash', 'btn-sky btn-sec', () => { act.dash = true; });
+        },
+        midLeft: id === 10 ? (p) => {
+          addTouchBtn(p, 'กระโดด', 'btn-sec', () => { act.jump = true; });
+        } : null,
+        bottomLeft: id === 6 || id === 10 ? (p) => {
+          addTouchBtn(p, 'Dash', 'btn-sky btn-sec', () => { act.dash = true; });
+        } : null,
+        extra: id === 10 ? (p) => {
+          burstBtn = addTouchBtn(p, 'Burst (U)', 'btn-orange btn-sec', () => { act.burst = true; });
+        } : null
+      });
 
       let dragPtr = null;
       vp.onpointerdown = (e) => { if (playing) { dragPtr = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { vp.setPointerCapture(e.pointerId); } catch {} } };
@@ -1386,7 +1734,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
         if (!dragPtr || dragPtr.id !== e.pointerId) return;
         const dx = e.clientX - dragPtr.x; const dy = e.clientY - dragPtr.y;
         dragPtr.x = e.clientX; dragPtr.y = e.clientY;
-        if (id === 4) { px = THREE.MathUtils.clamp(px + dx * 0.032, -5.2, 5.2); py = THREE.MathUtils.clamp(py - dy * 0.024, 0, 3.2); }
+        if (id === 2) { px = THREE.MathUtils.clamp(px + dx * 0.032, -5.2, 5.2); py = THREE.MathUtils.clamp(py - dy * 0.024, 0, 3.2); }
         else camAngle -= dx * 0.0085;
       };
       vp.onpointerup = (e) => { if (dragPtr && dragPtr.id === e.pointerId) dragPtr = null; };
@@ -1416,21 +1764,38 @@ export function buildStandaloneHtml(config: GameConfig): string {
       };
       window.addEventListener('keydown', onKD); window.addEventListener('keyup', onKU);
 
-      let playing = false, px = 0, pz = 8, py = 0, vy = 0, hp = 120, maxHp = 120, bossHp = 220, bossMax = 220, invuln = 0;
+      let playing = false, px = 0, pz = 8, py = 0, vy = 0, hp = 120, maxHp = 120, bossHp = 150, bossMax = 150, invuln = 0;
       let bYaw = 0, shootT = 1.4, ringR = 0, ringActive = false, ringHit = false, ringCd = 3.5;
       let charge = 50, stagger = 0, stunT = 0, shielded = false, meteorT = 5.0, meteorWarn = 0, mx = 0, mz = 0, shake = 0;
       let shootWarned = false, ringWarned = false, tutSurvive = 0;
+      let statusNote = '', noteT = 0;
+      let overchargeT = 0, podFlipT = 3.5, podGroupIdx = 0;
+      let windupLockT = 0, windupCd = 4.0;
+      let nextCrystal = 0;
+      let wave = 1, medicHp = 0, chargerDashing = 0, chargerVx = 0, chargerVz = 0;
+      let clashActive = false, clashPos = 0, clashDir = 1;
       const bolts = [];
+
+      const showNote = (txt) => { statusNote = txt; noteT = 1.6; };
 
       const reset3D = (startNow) => {
         const tier = getTier();
         maxHp = tier >= 1 ? 165 : 120; hp = maxHp;
-        bossMax = id === 10 ? 440 : id === 2 ? 220 : id === 9 ? 260 : 200; bossHp = bossMax;
+        bossMax = id === 10 ? 360 : id === 4 ? 150 : id === 2 ? 14 : id === 6 ? 14 : 220;
+        bossHp = bossMax;
         px = 0; pz = 8.2; py = 0; vy = 0; camAngle = 0; invuln = 0; charge = 50; stagger = 0; stunT = 0;
         shielded = false; ringActive = false; ringCd = 3.2; meteorT = 4.6; meteorWarn = 0; bolts.length = 0;
         shootWarned = false; ringWarned = false; tutSurvive = 0; bossBeacon.hide(); shotBeacon.hide();
+        statusNote = ''; noteT = 0; overchargeT = 0; podFlipT = 3.5; podGroupIdx = 0;
+        windupLockT = 0; windupCd = 3.6; nextCrystal = 0;
+        wave = 1; medicHp = 0; chargerDashing = 0; clashActive = false; clashEl.classList.add('hidden');
+        act.guard = false; act.guardTouch = false;
+        atkBtn.textContent = id === 2 || id === 6 ? 'ยิง (J)' : 'โจมตี (J)';
+        skyPods.forEach((p, i) => { p.alive = true; p.hp = 2; p.m.visible = true; p.shielded = i % 2 === 1; });
+        spireCrystals.forEach((c) => { c.alive = true; c.hp = 2; c.g.visible = true; });
+        if (medicDrone) medicDrone.visible = false;
         vfxPool.forEach((v) => { v.m.visible = false; });
-        if (startNow !== false) { playing = true; ov.classList.add('hidden'); startBgm(id); }
+        if (startNow !== false) { playing = true; ov.classList.add('hidden'); startBgm(id); crtUi.showEncounter(); }
       };
       tutApi.bindRestart((s) => reset3D(s));
       ov.querySelector('#btn-go3d').onclick = () => { if (tutApi.get()) tutApi.set(false, true); else reset3D(true); };
@@ -1443,6 +1808,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
         if (keys.Q) camAngle += 2.0 * dt;
         if (keys.E) camAngle -= 2.0 * dt;
         if (shake > 0) shake = Math.max(0, shake - dt);
+        if (noteT > 0) { noteT = Math.max(0, noteT - dt); if (noteT === 0) statusNote = ''; }
 
         vfxPool.forEach((v) => {
           if (!v.m.visible) return;
@@ -1453,13 +1819,36 @@ export function buildStandaloneHtml(config: GameConfig): string {
 
         if (playing) {
           if (invuln > 0) invuln = Math.max(0, invuln - dt);
+          if (act.guardGraceT > 0) act.guardGraceT = Math.max(0, act.guardGraceT - dt);
           if (stunT > 0) stunT = Math.max(0, stunT - dt);
+          if (overchargeT > 0) overchargeT = Math.max(0, overchargeT - dt);
           if (tier >= 5 || tutApi.get()) {
             hp = Math.min(maxHp, hp + 5 * dt);
             if (id === 10) charge = Math.min(200, charge + 18 * dt);
           }
 
-          if (autoCam && !dragPtr && !keys.Q && !keys.E && id !== 4) {
+          if (clashActive) {
+            clashPos += clashDir * 1.45 * dt;
+            if (clashPos >= 1) { clashPos = 1; clashDir = -1; }
+            if (clashPos <= 0) { clashPos = 0; clashDir = 1; }
+            clashCur.style.left = Math.round(clashPos * 96) + '%';
+            if (act.atk) {
+              act.atk = false;
+              if (clashPos >= 0.38 && clashPos <= 0.66) {
+                clashActive = false; clashEl.classList.add('hidden');
+                bossHp = 0; shake = 0.5; spawnVfx(bossM.position.x, 1.2, bossM.position.z, 0xfacc15, 9.0);
+                act.guard = false; act.guardTouch = false;
+                playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'LIMIT BREAK! ผ่านด่านที่ 10 แล้ว!'; triggerWin();
+              } else {
+                showNote('พลาดจังหวะ! กดตรงช่องสีทอง!');
+              }
+            }
+            renderer.render(scene, camera);
+            raf = requestAnimationFrame(tick);
+            return;
+          }
+
+          if (autoCam && !dragPtr && !keys.Q && !keys.E && id !== 2) {
             const dCam = Math.atan2(px - bossM.position.x, pz - bossM.position.z);
             let cd = dCam - camAngle;
             while (cd > Math.PI) cd -= Math.PI * 2;
@@ -1472,7 +1861,8 @@ export function buildStandaloneHtml(config: GameConfig): string {
           const spd = act.dash ? 18 : 6.9;
           if (act.dash) {
             invuln = Math.max(invuln, 0.3);
-            if (id === 2 || id === 4 || id === 6 || id === 9) tutApi.mark(id === 4 ? 1 : id === 6 ? 2 : 0);
+            if (id === 2) { overchargeT = 3.0; showNote('OVERCHARGE 2x (3s)!'); }
+            if (id === 2 || id === 4 || id === 6 || id === 9) tutApi.mark(id === 2 ? 1 : id === 6 ? 2 : 0);
           }
           if (Math.hypot(ix, iz) > 0.08) {
             const c = Math.cos(camAngle), s = Math.sin(camAngle);
@@ -1482,55 +1872,189 @@ export function buildStandaloneHtml(config: GameConfig): string {
             playerM.rotation.y = Math.atan2(wx, wz);
           }
           const pr = Math.hypot(px, pz); if (pr > 11.2) { px *= 11.2 / pr; pz *= 11.2 / pr; }
-          if (act.jump && py === 0) {
-            vy = 11.0;
+          const onPlat = id === 6 && PLATFORMS_6.some(([x0, z0]) => Math.hypot(px - x0, pz - z0) < 2.45);
+          const groundY = onPlat ? 1.0 : 0;
+          if (act.jump && py <= groundY + 0.05) {
+            vy = 11.2;
             if (id === 6 || id === 10) tutApi.mark(id === 6 ? 0 : 1);
           }
-          vy -= 26 * dt; py = Math.max(0, py + vy * dt); if (py === 0) vy = 0;
+          vy -= 26 * dt; py = Math.max(groundY, py + vy * dt); if (py <= groundY) vy = 0;
 
           if (id === 10 && act.guard) tutApi.mark(0);
-          if (id === 4) { tutSurvive += dt; if (tutSurvive > 5) tutApi.mark(2); }
+          if (id === 2) {
+            tutSurvive += dt; if (tutSurvive > 5) tutApi.mark(2);
+            podFlipT -= dt;
+            if (podFlipT <= 0) {
+              podFlipT = 3.5; podGroupIdx = podGroupIdx === 0 ? 1 : 0;
+              skyPods.forEach((p, i) => {
+                p.shielded = i % 2 === podGroupIdx;
+                p.m.material.color.setHex(p.shielded ? 0x38bdf8 : 0xf97316);
+                p.m.material.emissive.setHex(p.shielded ? 0x38bdf8 : 0xf97316);
+              });
+            }
+          }
+          if (id === 6) {
+            spireCrystals.forEach((c) => {
+              if (!c.alive) return;
+              c.ang += 0.55 * dt;
+              c.g.position.set(Math.cos(c.ang) * 4.4, 2.3 + Math.sin(now * 0.003 + c.ang) * 0.35, Math.sin(c.ang) * 4.4);
+              c.m.rotation.y += 1.8 * dt;
+            });
+          }
 
           const phase = bossHp <= bossMax * 0.35 ? 3 : bossHp <= bossMax * 0.7 ? 2 : 1;
-          if (stunT <= 0) {
-            bYaw += (id === 2 && phase >= 2 ? 1.55 : 1.1) * (tier >= 2 ? 0.65 : 1) * dt;
+          if (id === 4) {
+            if (windupLockT > 0) {
+              windupLockT = Math.max(0, windupLockT - dt);
+              if (windupLockT === 0) ringCd = 0.01;
+            } else if (stunT <= 0) {
+              windupCd -= dt;
+              const targetYaw = Math.atan2(px - bossM.position.x, pz - bossM.position.z);
+              let yd = targetYaw - bYaw;
+              while (yd > Math.PI) yd -= Math.PI * 2;
+              while (yd < -Math.PI) yd += Math.PI * 2;
+              bYaw += THREE.MathUtils.clamp(yd, -2.2 * dt, 2.2 * dt);
+              if (windupCd <= 0) { windupLockT = 1.8; windupCd = 3.8; sfxWarn('RED'); showNote('LOCKED 1.8s! Dash อ้อมหลัง!'); }
+            }
+            bossM.position.set(Math.sin(now * 0.0007) * 2.5, 0, Math.cos(now * 0.0006) * 2.5 - 1.5);
+            bossM.rotation.y = bYaw;
+          } else if (id === 9 && wave === 3 && stunT <= 0) {
+            if (chargerDashing > 0) {
+              chargerDashing -= dt;
+              bossM.position.x += chargerVx * dt; bossM.position.z += chargerVz * dt;
+              const hitPillar = PILLARS_9.some(([px0, pz0]) => Math.hypot(bossM.position.x - px0, bossM.position.z - pz0) < 1.65);
+              if (hitPillar) {
+                chargerDashing = 0; stunT = 3.0; shake = 0.35; spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0xfacc15, 6.0);
+                showNote('ชนเสาหิน! STUN 3x DMG!'); tutApi.mark(2);
+              }
+            } else {
+              bYaw = Math.atan2(px - bossM.position.x, pz - bossM.position.z);
+              bossM.rotation.y = bYaw;
+              windupCd -= dt;
+              if (windupCd <= 0) {
+                windupCd = 4.2; chargerDashing = 1.25; sfxWarn('RED');
+                chargerVx = Math.sin(bYaw) * 11.5; chargerVz = Math.cos(bYaw) * 11.5;
+              }
+            }
+          } else if (stunT <= 0) {
+            bYaw += 1.05 * (tier >= 2 ? 0.65 : 1) * dt;
             bossM.position.set(Math.sin(now * 0.0008) * 3.0, 0, Math.cos(now * 0.0007) * 3.0 - 1.5);
             bossM.rotation.y = bYaw;
           }
+          if (medicDrone && medicDrone.visible) {
+            medicDrone.position.set(bossM.position.x + Math.cos(now * 0.002) * 3.2, 2.2, bossM.position.z + Math.sin(now * 0.002) * 3.2);
+            medicDrone.rotation.y += 2 * dt;
+          }
           bCore.rotation.y += 2.2 * dt;
-          if (id === 10 && phase >= 2 && !shielded && Math.random() < 0.005) shielded = true;
+          if (id === 10 && phase >= 2 && !shielded && stunT <= 0 && Math.random() < 0.006) shielded = true;
 
           if (act.burst && charge >= 100 && id === 10) {
-            charge -= 100; shielded = false; bossHp = Math.max(0, bossHp - (stunT > 0 ? 64 : 46)); stagger = Math.min(100, stagger + 44); shake = 0.4;
+            charge -= 100; shielded = false; bossHp = Math.max(1, bossHp - (stunT > 0 ? 64 : 46)); stagger = Math.min(100, stagger + 44); shake = 0.4;
             spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0xf59e0b, 7.5);
             tutApi.mark(2);
           }
 
           if (act.atk) {
-            const d = Math.hypot(px - bossM.position.x, pz - bossM.position.z);
-            if (d < 4.3 || id === 4 || id === 6 || id === 9) {
-              let dmg = stunT > 0 ? 28 : shielded ? 5 : 16;
-              if (id === 2 && d < 4.3) {
-                const fwdX = Math.sin(bYaw), fwdZ = Math.cos(bYaw);
-                const dot = ((px - bossM.position.x) / (d || 1)) * fwdX + ((pz - bossM.position.z) / (d || 1)) * fwdZ;
-                if (dot >= (tier >= 3 ? 0.15 : -0.24)) dmg = tier >= 5 ? 8 : 0;
-                else tutApi.mark(1);
+            if (id === 2) {
+              const podDmg = overchargeT > 0 ? 2 : 1;
+              const openPods = skyPods.filter((p) => p.alive);
+              if (openPods.length > 0) {
+                const target = openPods.reduce((best, p) => Math.abs(p.m.position.x - px) < Math.abs(best.m.position.x - px) ? p : best, openPods[0]);
+                if (target.shielded && tier < 5) {
+                  showNote('เสาติดโล่ฟ้า! 0 DMG'); spawnVfx(target.m.position.x, target.m.position.y, target.m.position.z, 0x38bdf8, 2.2);
+                } else {
+                  target.hp -= podDmg; spawnVfx(target.m.position.x, target.m.position.y, target.m.position.z, 0xf97316, 3.5);
+                  if (target.hp <= 0) { target.alive = false; target.m.visible = false; showNote('ทำลายเสาส้มแล้ว!'); }
+                }
+                tutApi.mark(0);
+              } else {
+                bossHp = Math.max(0, bossHp - podDmg);
+                spawnVfx(bossM.position.x, 1.1, bossM.position.z, 0x22c55e, 4.2); tutApi.mark(0);
               }
-              if (id === 4) tutApi.mark(0);
-              if (id === 6 || id === 9) tutApi.mark(1);
-              bossHp = Math.max(0, bossHp - dmg);
-              charge = Math.min(200, charge + (tier >= 3 ? 26 : 18));
-              stagger = Math.min(100, stagger + 12);
-              spawnVfx(bossM.position.x, 0.9, bossM.position.z, 0x38bdf8, 4.0);
-              if (stagger >= 100 && stunT <= 0) { stunT = 2.8; shielded = false; stagger = 0; }
-              if (bossHp <= 0) {
-                if (tutApi.get()) { bossHp = bossMax; hp = maxHp; tutApi.mark(2); spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0x22c55e, 7.0); }
-                else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'ผ่านด่านที่ ' + id + ' แล้ว!'; triggerWin(); }
+            } else if (id === 6) {
+              if (py < 0.75 && tier < 5) {
+                showNote('ต้องขึ้นแท่นสูงก่อน! (0 DMG)');
+              } else {
+                const aliveCry = spireCrystals.filter((c) => c.alive);
+                if (aliveCry.length > 0) {
+                  const targetIdx = nextCrystal;
+                  const target = spireCrystals[targetIdx];
+                  let best = targetIdx;
+                  spireCrystals.forEach((c, idx) => {
+                    if (c.alive && Math.hypot(c.g.position.x - px, c.g.position.z - pz) < Math.hypot(spireCrystals[best].g.position.x - px, spireCrystals[best].g.position.z - pz)) best = idx;
+                  });
+                  if (best !== nextCrystal && Math.hypot(spireCrystals[best].g.position.x - px, spireCrystals[best].g.position.z - pz) < Math.hypot(target.g.position.x - px, target.g.position.z - pz) - 1.5 && tier < 5) {
+                    nextCrystal = 0; spireCrystals.forEach((c) => { c.alive = true; c.hp = 2; c.g.visible = true; });
+                    showNote('ยิงผิดลำดับ! รีเซ็ตกลับ #1');
+                  } else {
+                    target.hp -= 1; spawnVfx(target.g.position.x, target.g.position.y, target.g.position.z, 0xfacc15, 3.2);
+                    if (target.hp <= 0) {
+                      target.alive = false; target.g.visible = false; nextCrystal += 1;
+                      showNote('พังคริสตัล #' + (targetIdx + 1) + '!'); tutApi.mark(1);
+                    }
+                  }
+                } else {
+                  bossHp = Math.max(0, bossHp - 2);
+                  spawnVfx(bossM.position.x, 1.1, bossM.position.z, 0x22c55e, 4.2); tutApi.mark(1);
+                }
+              }
+            } else {
+              const d = Math.hypot(px - bossM.position.x, pz - bossM.position.z);
+              if (medicHp > 0 && id === 9) {
+                medicHp = Math.max(0, medicHp - 18);
+                spawnVfx(medicDrone.position.x, 1.5, medicDrone.position.z, 0x22c55e, 3.5);
+                if (medicHp <= 0) { medicDrone.visible = false; showNote('ทำลาย Medic แล้ว! โจมตีบอสได้!'); }
+                tutApi.mark(1);
+              } else if (d < 4.3 || id === 9) {
+                let dmg = 16;
+                if (id === 4 && d < 4.5) {
+                  const fwdX = Math.sin(bYaw), fwdZ = Math.cos(bYaw);
+                  const dot = ((px - bossM.position.x) / (d || 1)) * fwdX + ((pz - bossM.position.z) / (d || 1)) * fwdZ;
+                  if (dot < -0.22) { dmg = 50; tutApi.mark(1); showNote('-50 BACK CORE!'); }
+                  else if (tier >= 5) dmg = 12;
+                  else { dmg = 0; showNote('ด้านหน้าอมตะ! (0 DMG)'); }
+                } else if (id === 9) {
+                  if (medicHp > 0 && tier < 5) { dmg = 0; showNote('สอยโดรน Medic เขียวก่อน! (0 DMG)'); }
+                  else if (wave === 3 && stunT <= 0 && tier < 5) {
+                    const fwdX = Math.sin(bYaw), fwdZ = Math.cos(bYaw);
+                    const dot = ((px - bossM.position.x) / (d || 1)) * fwdX + ((pz - bossM.position.z) / (d || 1)) * fwdZ;
+                    if (dot > 0) { dmg = 0; showNote('Charger ด้านหน้าอมตะ! ล่อชนเสาหิน!'); }
+                    else dmg = 14;
+                  } else dmg = stunT > 0 ? 48 : 22;
+                  tutApi.mark(1);
+                } else if (id === 10) {
+                  if (shielded && tier < 5) { dmg = 0; showNote('โล่อมตะ! ใช้ Burst (U) พังโล่!'); }
+                  else dmg = stunT > 0 ? 28 : 16;
+                }
+                if (dmg > 0) {
+                  if (id === 10 && !tutApi.get() && bossHp - dmg <= 15) {
+                    bossHp = 1; clashActive = true; clashEl.classList.remove('hidden'); atkBtn.textContent = 'LIMIT BREAK! (J)';
+                  } else {
+                    bossHp = Math.max(0, bossHp - dmg);
+                  }
+                  charge = Math.min(200, charge + (tier >= 3 ? 26 : 18));
+                  stagger = Math.min(100, stagger + 12);
+                  spawnVfx(bossM.position.x, 0.9, bossM.position.z, 0x38bdf8, 4.0);
+                  if (stagger >= 100 && stunT <= 0 && id !== 4) { stunT = 2.8; shielded = false; stagger = 0; }
+                }
+              }
+            }
+            if (bossHp <= 0) {
+              if (id === 9 && wave < 3) {
+                wave += 1; hp = Math.min(maxHp, hp + 30);
+                bossHp = wave === 2 ? 170 : 220; bossMax = bossHp;
+                medicHp = 50; if (medicDrone) medicDrone.visible = true;
+                showNote('WAVE ' + wave + '! (+30 HP) · ระวังโดรน Medic เขียว!');
+                spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0x22c55e, 6.5);
+              } else if (tutApi.get()) {
+                bossHp = bossMax; hp = maxHp; tutApi.mark(2); spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0x22c55e, 7.0);
+              } else {
+                act.guard = false; act.guardTouch = false;
+                playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'ผ่านด่านที่ ' + id + ' แล้ว!'; triggerWin();
               }
             }
           }
 
-          // Ring attack
           ringCd -= dt;
           if (ringCd <= 0.6 && !ringActive && stunT <= 0) { if (!ringWarned) { ringWarned = true; sfxWarn('RED'); } } else ringWarned = false;
           if (ringCd <= 0 && !ringActive && stunT <= 0) { ringWarned = false; ringActive = true; ringR = 1.2; ringHit = false; ringCd = phase === 3 ? 3.2 : 4.5; }
@@ -1539,7 +2063,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
             if (!ringHit && Math.abs(Math.hypot(px - bossM.position.x, pz - bossM.position.z) - ringR) < 0.78 && py < 0.9 && invuln <= 0) {
               ringHit = true; hp = Math.max(0, hp - (tier >= 2 ? 14 : 20)); invuln = 0.45; shake = 0.25;
             }
-            if (ringR > 12.6) { ringActive = false; if (!ringHit && (id === 2 || id === 9)) tutApi.mark(2); }
+            if (ringR > 12.6) { ringActive = false; if (!ringHit && (id === 4 || id === 9)) tutApi.mark(2); }
           }
 
           if (id === 10 && phase >= 2 && stunT <= 0) {
@@ -1570,24 +2094,24 @@ export function buildStandaloneHtml(config: GameConfig): string {
           for (let i = bolts.length - 1; i >= 0; i--) {
             const b = bolts[i]; b.x += b.vx * dt; b.z += b.vz * dt;
             if (Math.hypot(b.x - px, b.z - pz) < 0.88 && invuln <= 0) {
-              hp = Math.max(0, hp - (act.guard ? 5 : tier >= 2 ? 12 : 17)); invuln = 0.45; bolts.splice(i, 1);
+              hp = Math.max(0, hp - ((act.guard || act.guardGraceT > 0) ? 5 : tier >= 2 ? 12 : 17)); invuln = 0.45; bolts.splice(i, 1);
             } else if (Math.hypot(b.x, b.z) > 13) bolts.splice(i, 1);
           }
           if (hp <= 0) {
             if (tutApi.get()) { hp = maxHp; invuln = 1.0; spawnVfx(px, 0.5, pz, 0x38bdf8, 4.0); }
-            else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'พลังชีวิตหมด ลองใหม่'; }
+            else { act.guard = false; act.guardTouch = false; playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'พลังชีวิตหมด ลองใหม่'; }
           }
           act.atk = false; act.dash = false; act.jump = false; act.burst = false;
         }
 
         if (playing && stunT <= 0 && meteorWarn > 0) bossBeacon.show(mx, 2.5, mz, 0xef4444, 1 - meteorWarn / 1.35);
-        else if (playing && stunT <= 0 && ringCd <= 0.6 && !ringActive) bossBeacon.show(bossM.position.x, 3.2, bossM.position.z, 0xef4444, 1 - ringCd / 0.6);
+        else if (playing && stunT <= 0 && (windupLockT > 0 || (ringCd <= 0.6 && !ringActive))) bossBeacon.show(bossM.position.x, 3.2, bossM.position.z, 0xef4444, windupLockT > 0 ? 1 - windupLockT / 1.8 : 1 - ringCd / 0.6);
         else bossBeacon.hide();
         if (playing && stunT <= 0 && shootT <= 0.48) shotBeacon.show(bossM.position.x, 2.8, bossM.position.z, 0x38bdf8, 1 - shootT / 0.48);
         else shotBeacon.hide();
 
         playerM.position.set(px, py, pz);
-        bShield.visible = shielded;
+        bShield.visible = shielded || (id === 9 && medicHp > 0);
         shockRing.visible = ringActive; if (ringActive) { shockRing.position.set(bossM.position.x, 0.08, bossM.position.z); shockRing.scale.set(ringR, ringR, 1); }
         meteorZone.visible = meteorWarn > 0; if (meteorZone.visible) meteorZone.position.set(mx, 0.06, mz);
         bPool.forEach((m, i) => { if (bolts[i]) { m.visible = true; m.position.set(bolts[i].x, 0.9, bolts[i].z); } else m.visible = false; });
@@ -1598,16 +2122,22 @@ export function buildStandaloneHtml(config: GameConfig): string {
         renderer.render(scene, camera);
 
         if (burstBtn) burstBtn.disabled = charge < 100;
-        hud.textContent = (tutApi.get() ? '[TUTORIAL] · ' : '') + 'HP: ' + Math.ceil(hp) + '/' + maxHp + ' · TARGET: ' + Math.ceil(bossHp) + '/' + bossMax + (id === 10 ? ' · BURST: ' + Math.floor(charge) + '/200' : '');
+        hud.textContent = (tutApi.get() ? '[TUTORIAL] · ' : '') + 'HP: ' + Math.ceil(hp) + '/' + maxHp + ' · TARGET: ' + Math.ceil(bossHp) + '/' + bossMax +
+          (id === 2 ? ' · เสาส้มเหลือ: ' + skyPods.filter((p) => p.alive).length + '/4' + (overchargeT > 0 ? ' · 2x OVERCHARGE' : '') :
+           id === 4 && windupLockT > 0 ? ' · LOCKED! อ้อมหลัง!' :
+           id === 6 ? ' · คริสตัลถัดไป: #' + Math.min(4, nextCrystal + 1) + (py < 0.75 ? ' (ขึ้นแท่นสูง!)' : '') :
+           id === 9 ? ' · WAVE ' + wave + '/3' + (medicHp > 0 ? ' · สอย Medic ก่อน!' : stunT > 0 ? ' · STUN 3x!' : '') :
+           id === 10 ? ' · BURST: ' + Math.floor(charge) + '/100' + (shielded ? ' · SHIELDED!' : '') : '') +
+          (statusNote ? ' · ' + statusNote : '');
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
       return () => {
-        cancelAnimationFrame(raf); stopBgm();
+        crtUi.clear(); cancelAnimationFrame(raf); stopBgm();
         window.removeEventListener('keydown', onKD); window.removeEventListener('keyup', onKU);
         createdTextures.forEach((t) => t.dispose());
         scene.traverse((o) => {
-          if (o.isMesh) {
+          if (o.isMesh || o.isSprite) {
             if (o.geometry) o.geometry.dispose();
             const mats = Array.isArray(o.material) ? o.material : [o.material];
             mats.forEach((m) => m && m.dispose && m.dispose());
@@ -1623,13 +2153,13 @@ export function buildStandaloneHtml(config: GameConfig): string {
       b.textContent = bgmMuted ? 'เพลง: ปิด' : 'เพลง: เปิด';
       b.className = 'btn' + (bgmMuted ? '' : ' btn-sky');
     };
-    document.getElementById('btn-reset').onclick = () => { state = { unlockedStage: 1, answers: {} }; currentView = 1; persist(); renderView(); };
+    document.getElementById('btn-reset').onclick = () => { state = { unlockedStage: 1, answers: {}, assistsUsed: {} }; currentView = 1; persist(); renderView(); };
     document.getElementById('brand-home').onclick = (e) => { e.preventDefault(); currentView = state.unlockedStage; renderView(); };
     document.getElementById('btn-save-json').onclick = () => {
       const savedAt = new Date().toISOString();
-      const payload = { app: 'game-outside-game', version: 3, savedAt, unlockedStage: state.unlockedStage, answers: state.answers, checksum: checksumSave(state.unlockedStage, state.answers, savedAt) };
+      const payload = { app: 'game-outside-game', version: 3, savedAt, unlockedStage: state.unlockedStage, answers: state.answers, assistsUsed: state.assistsUsed || {}, checksum: checksumSave(state.unlockedStage, state.answers, savedAt) };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'game-outside-save.json';
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'take-your-gift-save.json';
       document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
       document.getElementById('save-feedback').textContent = ' · บันทึกไฟล์เซฟแล้ว';
     };
@@ -1641,7 +2171,7 @@ export function buildStandaloneHtml(config: GameConfig): string {
         if (p.app !== 'game-outside-game' || p.version !== 3 || p.checksum !== checksumSave(p.unlockedStage, p.answers || {}, p.savedAt)) {
           document.getElementById('save-feedback').textContent = ' · ไฟล์เซฟไม่ถูกต้อง'; return;
         }
-        state = { unlockedStage: p.unlockedStage, answers: p.answers || {} };
+        state = { unlockedStage: p.unlockedStage, answers: p.answers || {}, assistsUsed: p.assistsUsed || {} };
         currentView = state.unlockedStage; persist(); renderView();
         document.getElementById('save-feedback').textContent = ' · โหลดไฟล์เซฟสำเร็จ';
       } catch { document.getElementById('save-feedback').textContent = ' · อ่านไฟล์ไม่สำเร็จ'; }

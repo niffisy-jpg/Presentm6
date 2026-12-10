@@ -24,7 +24,7 @@ export function StageTutorialBar({
 
   return (
     <div
-      className={`mb-3 rounded-xl border px-3 py-2.5 transition-colors ${
+      className={`mb-2 rounded-xl border px-2.5 py-1.5 sm:mb-3 sm:px-3 sm:py-2.5 transition-colors ${
         isTutorial
           ? 'border-sky-500/60 bg-sky-950/35'
           : 'border-zinc-800/90 bg-zinc-900/60'
@@ -56,7 +56,7 @@ export function StageTutorialBar({
         <button
           type="button"
           onClick={onToggleTutorial}
-          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`inline-flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1 sm:px-3 sm:py-1.5 font-mono text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             isTutorial
               ? 'border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-500'
               : 'border-sky-500/60 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 hover:border-sky-400'

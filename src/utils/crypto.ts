@@ -116,6 +116,22 @@ function computeSaveChecksum(
   );
 }
 
+import type { AssistTier } from '../types';
+
+function sanitizeAssistsUsed(
+  raw?: Partial<Record<StageNumber, AssistTier>>,
+): Partial<Record<StageNumber, AssistTier>> {
+  const out: Partial<Record<StageNumber, AssistTier>> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (let i = 1; i <= TOTAL_STAGES; i++) {
+    const val = raw[i as StageNumber];
+    if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= 5) {
+      out[i as StageNumber] = val as AssistTier;
+    }
+  }
+  return out;
+}
+
 export function buildSaveFileJson(progress: GameProgress): string {
   const savedAt = new Date().toISOString();
   const cleanAnswers: Partial<Record<StageNumber, string>> = {};
@@ -125,12 +141,14 @@ export function buildSaveFileJson(progress: GameProgress): string {
       cleanAnswers[i as StageNumber] = normalizeAnswer(val);
     }
   }
+  const cleanAssists = sanitizeAssistsUsed(progress.assistsUsed);
   const payload: SaveFilePayload = {
     app: 'game-outside-game',
     version: 3,
     savedAt,
     unlockedStage: progress.unlockedStage,
     answers: cleanAnswers,
+    assistsUsed: cleanAssists,
     checksum: computeSaveChecksum(progress.unlockedStage, cleanAnswers, savedAt),
   };
   return JSON.stringify(payload, null, 2);
@@ -192,6 +210,7 @@ export function parseSaveFileJson(
       progress: {
         unlockedStage: highestVerified,
         answers: cleanAnswers,
+        assistsUsed: sanitizeAssistsUsed(parsed.assistsUsed),
       },
       savedAt: parsed.savedAt,
     };

@@ -29,7 +29,7 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#090B0E]/95">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:gap-8 sm:px-6">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2 sm:gap-8 sm:px-6 sm:py-3">
         <a
           href="?"
           onClick={(e) => {
@@ -38,10 +38,10 @@ export function Header({
               onSelectStage(unlockedStage);
             }
           }}
-          className="flex items-center gap-2 text-base font-bold tracking-tight text-zinc-100 whitespace-nowrap shrink-0 sm:text-lg"
+          className="flex items-center gap-2 text-sm font-bold tracking-tight text-zinc-100 whitespace-nowrap shrink-0 sm:text-lg"
         >
           <Terminal className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-          <span>Game Outside Game</span>
+          <span>Take Your Gift</span>
         </a>
 
         {!isSetupMode ? (

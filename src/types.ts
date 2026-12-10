@@ -33,6 +33,7 @@ export interface VictoryPayload {
 export interface GameProgress {
   unlockedStage: ViewState;
   answers: Partial<Record<StageNumber, string>>;
+  assistsUsed?: Partial<Record<StageNumber, AssistTier>>;
 }
 
 export interface SaveFilePayload {
@@ -41,6 +42,7 @@ export interface SaveFilePayload {
   savedAt: string;
   unlockedStage: ViewState;
   answers: Partial<Record<StageNumber, string>>;
+  assistsUsed?: Partial<Record<StageNumber, AssistTier>>;
   checksum: string;
 }
 

@@ -18,8 +18,9 @@ import {
   createTelegraphBeacon,
   disposeSceneObjects,
 } from '../utils/threeSetup';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -30,11 +31,12 @@ interface StageProps {
   priorAnswers: string[];
   isSolved: boolean;
   savedAnswer?: string;
+  onAssistUsed?: (tier: AssistTier) => void;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
 }
 
-const BOSS_HP_MAX = 220;
+const BOSS_HP_MAX = 150;
 const ARENA_R = 11.4;
 
 const ASSIST_TIERS: [
@@ -44,11 +46,11 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เพิ่มเกราะ', effectSummary: 'เพิ่มพลังชีวิตเป็น 145', hint: 'ด้านหน้าของ Stalker มีโล่สีส้มกันดาเมจ ให้วนอ้อมไปตีแกนสีเขียวด้านหลัง' },
-  { level: 2, title: 'ตัวช่วย 2 · บอสหันช้าลง', effectSummary: 'ลดความเร็วการหมุนตัวตามของบอสลง 35%', hint: 'กด Dash พุ่งผ่านตัวบอสไปด้านหลังตอนบอสกำลังยิงชุดหรือชาร์จคลื่น' },
+  { level: 1, title: 'ตัวช่วย 1 · เฉลยจุดอ่อน + เพิ่มเกราะ', effectSummary: 'เพิ่มพลังชีวิตเป็น 145', hint: 'ด้านหน้าของ Stalker อมตะ 0 DMG และหันตามไวมาก! ให้ล่อให้บอสเริ่มง้างปืนใหญ่ 1.8 วิ (ช่วงนี้บอสจะล็อกมุมหันไม่ได้!) แล้ว Dash อ้อมหลังแทงแกนเขียวเข้าทีละ 50 DMG (3 ทีระเบิด!)' },
+  { level: 2, title: 'ตัวช่วย 2 · บอสหันช้าลง', effectSummary: 'ลดความเร็วการหมุนตัวตามของบอสลง 35%', hint: 'กด Dash พุ่งผ่านตัวบอสไปด้านหลังทันทีที่เห็นบอสชะงักตั้งท่าชาร์จ 1.8 วิ' },
   { level: 3, title: 'ตัวช่วย 3 · มุมด้านหลังกว้างขึ้น', effectSummary: 'ขยายมุมจุดอ่อนด้านหลังให้โจมตีติดง่ายขึ้น', hint: 'เมื่อเห็นวงเตือนสีส้มบนพื้น ให้รีบ Dash ออกห่างก่อนคลื่นสีแดงระเบิด' },
   { level: 4, title: 'ตัวช่วย 4 · กระสุนช้าลง', effectSummary: 'ลดความเร็วกระสุนและป้อมข้างลง 30%', hint: 'ลากนิ้วบนจอเพื่อหมุนมุมกล้อง หรือเปิด Auto-Cam ให้กล้องตามหลังให้อัตโนมัติ' },
-  { level: 5, title: 'ตัวช่วย 5 · ทะลุโล่ด้านหน้า', effectSummary: 'โจมตีทะลุโล่ด้านหน้าได้ครึ่งหนึ่งและตีหลังแรงขึ้น', hint: 'ช่วงบอสเลือดต่ำกว่าครึ่งจะมีป้อมบินข้างตัว 2 ป้อม ให้วนสลับซ้าย-ขวาตลอดเวลา' },
+  { level: 5, title: 'ตัวช่วย 5 · ทะลุโล่ด้านหน้า 35%', effectSummary: 'โจมตีทะลุโล่ด้านหน้าได้ 35% (18 DMG)', hint: 'ช่วงบอสเลือดต่ำกว่าครึ่งจะมีป้อมบินข้างตัว 2 ป้อม ให้วนสลับซ้าย-ขวาตลอดเวลา' },
 ];
 
 const _v1 = new THREE.Vector3();
@@ -61,6 +63,7 @@ export function Stage2Stalker3D({
   priorAnswers,
   isSolved,
   savedAnswer,
+  onAssistUsed,
   onSolved,
   onGoNext,
 }: StageProps) {
@@ -79,7 +82,7 @@ export function Stage2Stalker3D({
   const [drills, setDrills] = useState({ dashFlank: false, hitCore: false, dodgeWave: false });
 
   const [status, setStatus] = useState<'READY' | 'PLAYING' | 'LOST' | 'WON'>(isSolved ? 'WON' : 'READY');
-  const [hud, setHud] = useState({ hp: 100, maxHp: 100, bossHp: BOSS_HP_MAX, tip: 'อ้อมตีจุดอ่อนสีเขียวด้านหลัง' });
+  const [hud, setHud] = useState({ hp: 100, maxHp: 100, bossHp: BOSS_HP_MAX, yawLocked: false, tip: 'ล่อง้างยิง 1.8 วิ แล้ว Dash อ้อมหลัง' });
 
   const keysRef = useRef<Record<string, boolean>>({});
   const joyRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -160,11 +163,11 @@ export function Stage2Stalker3D({
     s.bolts = [];
     s.pendingSparks = [];
     s.pendingShockwaves = [];
-    s.tip = tutMode ? 'โหมดฝึก: กด Dash อ้อมหลังแล้วตีแกนเขียว!' : 'เข้าด้านหลังแกนสีเขียวแล้วโจมตี!';
+    s.tip = tutMode ? 'โหมดฝึก: ล่อให้ชาร์จยิง 1.8 วิ -> Dash อ้อมหลังตี 50 DMG!' : 'ล่อให้ชาร์จยิง 1.8 วิ (มุมล็อก!) แล้ว Dash อ้อมหลัง!';
     setStatus('PLAYING');
-    setHud({ hp: maxHp, maxHp, bossHp: BOSS_HP_MAX, tip: s.tip });
-    startBgm(2);
-  }, []);
+    setHud({ hp: maxHp, maxHp, bossHp: BOSS_HP_MAX, yawLocked: false, tip: s.tip });
+    startBgm(stageNumber);
+  }, [stageNumber]);
 
   const handleToggleTutorial = useCallback(() => {
     const nextTut = !tutorialRef.current;
@@ -222,25 +225,25 @@ export function Stage2Stalker3D({
       const rearThreshold = tier >= 3 || tutorialRef.current ? 0.15 : -0.24;
 
       if (dot < rearThreshold) {
-        const dmg = tier >= 5 ? 25 : 18;
+        const dmg = 50;
         s.bossHp = Math.max(0, s.bossHp - dmg);
-        s.shake = Math.max(s.shake, 0.25);
-        s.pendingSparks.push({ x: s.bx - fwdX * 1.1, y: 1.15, z: s.bz - fwdZ * 1.1, color: 0x34d399, count: 14 });
-        s.pendingShockwaves.push({ x: s.bx - fwdX * 1.1, y: 0.1, z: s.bz - fwdZ * 1.1, color: 0x34d399, maxScale: 3.4 });
-        s.tip = `แทงแกนหลังสำเร็จ! (-${dmg})`;
+        s.shake = Math.max(s.shake, 0.28);
+        s.pendingSparks.push({ x: s.bx - fwdX * 1.1, y: 1.15, z: s.bz - fwdZ * 1.1, color: 0x34d399, count: 18 });
+        s.pendingShockwaves.push({ x: s.bx - fwdX * 1.1, y: 0.1, z: s.bz - fwdZ * 1.1, color: 0x34d399, maxScale: 3.8 });
+        s.tip = `แทงแกนเขียวสำเร็จ! (-${dmg} DMG)`;
         if (tutorialRef.current) {
           setDrills((d) => (d.hitCore ? d : { ...d, hitCore: true }));
         }
         sfx.hit();
       } else if (tier >= 5) {
-        s.bossHp = Math.max(0, s.bossHp - 9);
-        s.pendingSparks.push({ x: s.bx + fwdX * 1.4, y: 1.15, z: s.bz + fwdZ * 1.4, color: 0xf97316, count: 8 });
-        s.tip = 'ฟันทะลุโล่ด้านหน้า (-9)';
+        s.bossHp = Math.max(0, s.bossHp - 18); // 35% of 50
+        s.pendingSparks.push({ x: s.bx + fwdX * 1.4, y: 1.15, z: s.bz + fwdZ * 1.4, color: 0x38bdf8, count: 8 });
+        s.tip = 'ฟันทะลุโล่ด้านหน้า (-18)';
         sfx.hit();
       } else {
         s.pendingSparks.push({ x: s.bx + fwdX * 1.6, y: 1.15, z: s.bz + fwdZ * 1.6, color: 0xfb923c, count: 10 });
         s.pendingShockwaves.push({ x: s.bx + fwdX * 1.4, y: 0.1, z: s.bz + fwdZ * 1.4, color: 0xf97316, maxScale: 2.4 });
-        s.tip = 'ติดโล่ด้านหน้า! อ้อมไปด้านหลังก่อน';
+        s.tip = 'ด้านหน้าอมตะ (0 DMG)! ล่อง้างยิง 1.8 วิ แล้วอ้อมหลัง';
         sfx.parry();
       }
 
@@ -575,22 +578,25 @@ export function Stage2Stalker3D({
         }
 
         const phase2 = s.bossHp <= BOSS_HP_MAX * 0.5;
-        const desiredYaw = Math.atan2(s.px - s.bx, s.pz - s.bz);
-        let diff = desiredYaw - s.bYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        const turnRate = (phase2 ? 1.78 : 1.28) * (tier >= 2 || isTut ? 0.65 : 1);
-        s.bYaw += Math.sign(diff) * Math.min(Math.abs(diff), turnRate * dt);
+        // Normally tracks player fast; LOCKS rotation completely during 1.8s charged windup!
+        if (s.shootWarn <= 0) {
+          const desiredYaw = Math.atan2(s.px - s.bx, s.pz - s.bz);
+          let diff = desiredYaw - s.bYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const turnRate = (phase2 ? 3.2 : 2.55) * (tier >= 2 || isTut ? 0.65 : 1);
+          s.bYaw += Math.sign(diff) * Math.min(Math.abs(diff), turnRate * dt);
+        }
 
         s.bx = THREE.MathUtils.damp(s.bx, Math.sin(now * 0.0009) * 2.6, 1.6, dt);
         s.bz = THREE.MathUtils.damp(s.bz, Math.cos(now * 0.0007) * 2.6, 1.6, dt);
 
-        // Main cannon salvo with cyan pre-shot spark telegraph
+        // Main cannon salvo: 1.8s locked-yaw windup telegraph so player can Dash behind for 50 DMG!
         if (s.shootWarn > 0) {
           s.shootWarn -= dt;
           if (s.shootWarn <= 0) {
-            s.shootCd = (phase2 ? 1.05 : 1.4) * (isTut ? 1.3 : 1);
-            const spd = (phase2 ? 10.6 : 8.5) * (tier >= 4 || isTut ? 0.7 : 1);
+            s.shootCd = (phase2 ? 1.15 : 1.45) * (isTut ? 1.3 : 1);
+            const spd = (phase2 ? 11.2 : 9.0) * (tier >= 4 || isTut ? 0.7 : 1);
             const angles = phase2 ? [-0.36, -0.12, 0.12, 0.36] : [-0.24, 0, 0.24];
             for (const off of angles) {
               const a = s.bYaw + off;
@@ -607,7 +613,8 @@ export function Stage2Stalker3D({
         } else {
           s.shootCd -= dt;
           if (s.shootCd <= 0) {
-            s.shootWarn = 0.48;
+            s.shootWarn = 1.8;
+            s.tip = 'บอสล็อกมุมหัน 1.8 วิ! Dash อ้อมหลังแทงแกนเขียว!';
             sfx.warnShot();
           }
         }
@@ -722,7 +729,7 @@ export function Stage2Stalker3D({
       }
 
       if (s.shootWarn > 0) {
-        cannonBeacon.show(s.bx + Math.sin(s.bYaw) * 1.9, 1.95, s.bz + Math.cos(s.bYaw) * 1.9, 0x38bdf8, 1 - s.shootWarn / 0.48);
+        cannonBeacon.show(s.bx + Math.sin(s.bYaw) * 1.9, 1.95, s.bz + Math.cos(s.bYaw) * 1.9, 0x38bdf8, 1 - s.shootWarn / 1.8);
       } else {
         cannonBeacon.hide();
       }
@@ -770,7 +777,7 @@ export function Stage2Stalker3D({
       hudAccum += dt;
       if (hudAccum >= 0.08) {
         hudAccum = 0;
-        setHud({ hp: Math.ceil(s.hp), maxHp: s.maxHp, bossHp: Math.ceil(s.bossHp), tip: s.tip });
+        setHud({ hp: Math.ceil(s.hp), maxHp: s.maxHp, bossHp: Math.ceil(s.bossHp), yawLocked: s.shootWarn > 0, tip: s.tip });
       }
 
       if (isSoftwareGl) {
@@ -804,10 +811,10 @@ export function Stage2Stalker3D({
   }, []);
 
   return (
-    <section aria-labelledby="stage2-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage-stalker-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-emerald-400">ด่านที่ 2 จาก 10</span>
+          <span className="text-emerald-400">ด่านที่ {stageNumber} จาก 10</span>
           {isSolved && (
             <>
               <span aria-hidden="true">·</span>
@@ -815,20 +822,23 @@ export function Stage2Stalker3D({
             </>
           )}
         </div>
-        <h1 id="stage2-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
-          ด่านที่ 2 · Obsidian Stalker
+        <h1 id="stage-stalker-title" className="text-lg font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
+          ด่านที่ {stageNumber} · Obsidian Stalker
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          หลบโล่พลังงานด้านหน้าแล้วอ้อมไปโจมตี <span className="font-semibold text-emerald-300">แกนพลังงานสีเขียวด้านหลัง</span> ลากนิ้วบนจอเพื่อหมุนกล้อง 3 มิติได้ทันที
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          โล่หน้าอมตะ · รอจังหวะง้างยิง 1.8s แล้ว Dash อ้อมหลังตีแกนเขียว!
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          โล่ด้านหน้าอมตะ <span className="font-semibold text-orange-300">0 DMG</span> และบอสหันตามไว! จังหวะบอสง้างท่ายิง <span className="font-semibold text-cyan-300">1.8 วิ</span> มุมหันจะล็อก — ให้ <span className="font-semibold text-emerald-300">Dash อ้อมหลังแทงแกนเขียว 50 DMG</span> (3 ทีระเบิด!)
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={2}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
-          tipText="เข้าโหมด Tutorial เพื่อฝึก Dash อ้อมหลังตีแกนเขียวและหลบคลื่นแดง 3D"
+          tipText="เข้าโหมด Tutorial เพื่อฝึก Dash อ้อมหลังช่วงบอสชาร์จ 1.8 วิ และตีแกนเขียว 50 DMG"
           drills={[
             { label: 'Dash อ้อมเข้าข้าง/หลัง', done: drills.dashFlank },
             { label: 'ตีแกนเขียวด้านหลังสำเร็จ', done: drills.hitCore },
@@ -836,65 +846,77 @@ export function Stage2Stalker3D({
           ]}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-4 py-2.5 font-mono text-xs">
-          <span className="tabular-nums text-emerald-300">HP: {hud.hp}/{hud.maxHp}</span>
-          <span className="text-amber-300">{hud.tip}</span>
-          <span className="tabular-nums text-red-400">BOSS: {hud.bossHp}/{BOSS_HP_MAX}</span>
-        </div>
+        <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#070A10]">
+          <ArcadeHud
+            playerLabel="STRIKER"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText={hud.tip}
+            bossLabel="OBSIDIAN STALKER"
+            bossHp={hud.bossHp}
+            bossMaxHp={BOSS_HP_MAX}
+            bossFillClass="bg-orange-500"
+            bossSubText={hud.yawLocked ? 'YAW LOCKED · อ้อมหลังเลย!' : 'FRONT SHIELD IMMUNE (0 DMG)'}
+            centerBadgeText={hud.yawLocked ? 'LOCKED 1.8s · BACKSTAB!' : 'TRACKING'}
+            centerBadgeTone={hud.yawLocked ? 'cyan' : 'amber'}
+          />
 
-        <div
-          className="relative h-[330px] sm:h-[420px] w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#070A10] touch-none select-none"
-          onPointerDown={(e) => {
-            if (status !== 'PLAYING') return;
-            dragPtrRef.current = { id: e.pointerId, lastX: e.clientX };
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-          }}
-          onPointerMove={(e) => {
-            if (dragPtrRef.current?.id !== e.pointerId) return;
-            const dx = e.clientX - dragPtrRef.current.lastX;
-            dragPtrRef.current.lastX = e.clientX;
-            simRef.current.camAngle -= dx * 0.0085;
-          }}
-          onPointerUp={(e) => {
-            if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
-          }}
-          onPointerCancel={(e) => {
-            if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
-          }}
-        >
-          <div ref={mountRef} className="h-full w-full pointer-events-none" />
-          <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
-            ลากจอเพื่อหมุนกล้อง · Q/E
-          </div>
-          {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#070A10]/90 p-6 text-center">
-              <p className="text-lg font-bold text-white">
-                {status === 'WON' ? 'ทำลายแกนพลังงานสำเร็จ!' : status === 'LOST' ? 'พลังชีวิตหมด ลองใหม่อีกครั้ง' : 'ต่อสู้ในสนาม 3D'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => startGame(false)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                >
-                  {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                  <span>{status === 'READY' ? 'เริ่มด่าน 2' : 'เล่นอีกครั้ง'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startGame(true)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-sky-500/60 bg-sky-500/15 px-5 py-2.5 text-sm font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
-                >
-                  <BookOpen className="h-4 w-4" />
-                  <span>เข้าด่าน Tutorial</span>
-                </button>
-              </div>
+          <div
+            className="relative h-[38dvh] min-h-[230px] max-h-[340px] sm:h-[420px] sm:max-h-none w-full overflow-hidden touch-none select-none"
+            onPointerDown={(e) => {
+              if (status !== 'PLAYING') return;
+              dragPtrRef.current = { id: e.pointerId, lastX: e.clientX };
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+            }}
+            onPointerMove={(e) => {
+              if (dragPtrRef.current?.id !== e.pointerId) return;
+              const dx = e.clientX - dragPtrRef.current.lastX;
+              dragPtrRef.current.lastX = e.clientX;
+              simRef.current.camAngle -= dx * 0.0085;
+            }}
+            onPointerUp={(e) => {
+              if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
+            }}
+            onPointerCancel={(e) => {
+              if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
+            }}
+          >
+            <div ref={mountRef} className="h-full w-full pointer-events-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay active={status === 'PLAYING'} subtitle="OBSIDIAN STALKER · BAIT & BACKSTAB" />
+            <div className="pointer-events-none absolute right-2.5 top-2.5 z-[6] rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
+              ลากจอเพื่อหมุนกล้อง · Q/E
             </div>
-          )}
+            {status !== 'PLAYING' && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#070A10]/90 p-6 text-center">
+                <p className="text-lg font-bold text-white">
+                  {status === 'WON' ? 'ทำลายแกนพลังงานสำเร็จ!' : status === 'LOST' ? 'พลังชีวิตหมด ลองใหม่อีกครั้ง' : 'ต่อสู้ในสนาม 3D'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => startGame(false)}
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                  >
+                    {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                    <span>{status === 'READY' ? `เริ่มด่าน ${stageNumber}` : 'เล่นอีกครั้ง'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startGame(true)}
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-sky-500/60 bg-sky-500/15 px-5 py-2.5 text-sm font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    <span>เข้าด่าน Tutorial</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Ergonomic Analog Joystick + Camera Toggle + Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-3.5 sm:px-6">
+        {/* Ergonomic Analog Joystick + Camera Toggle + Action Cluster */}
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-2 sm:px-6 sm:py-4">
           <AnalogJoystick
             mode="2d"
             label="เดินรอบทิศ (WASD)"
@@ -902,53 +924,50 @@ export function Stage2Stalker3D({
             onChange={(v) => { joyRef.current = v; }}
           />
 
-          <div className="flex flex-1 min-w-[200px] flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setAutoCam((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-mono cursor-pointer ${
-                  autoCam
-                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
-                    : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
-              </button>
-              <div className="flex gap-1.5">
+          <ActionCluster
+            topSlot={
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAutoCam((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                    autoCam
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                  }`}
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>Auto: {autoCam ? 'ON' : 'OFF'}</span>
+                </button>
                 <TouchActionButton
                   onHoldChange={(h) => { keysRef.current['KeyQ'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   ↺ Q
                 </TouchActionButton>
                 <TouchActionButton
                   onHoldChange={(h) => { keysRef.current['KeyE'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   E ↻
                 </TouchActionButton>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <TouchActionButton
-                onPress={triggerDash}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1.5 rounded-xl border border-sky-500/50 bg-sky-500/15 text-sm font-semibold text-sky-300 active:bg-sky-500/30 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Dash (Space)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerStrike}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 text-sm font-bold text-zinc-950 active:bg-emerald-400 cursor-pointer"
-              >
-                <Sword className="h-4 w-4" />
-                <span>โจมตี (J)</span>
-              </TouchActionButton>
-            </div>
-          </div>
+              </>
+            }
+            primary={{
+              label: 'โจมตี',
+              keyHint: '(J)',
+              icon: <Sword className="h-4 w-4 shrink-0" />,
+              onPress: triggerStrike,
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'Dash',
+              keyHint: '(Space)',
+              icon: <Zap className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerDash,
+              tone: 'sky',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -956,7 +975,10 @@ export function Stage2Stalker3D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm
@@ -966,7 +988,7 @@ export function Stage2Stalker3D({
           revealedCode={revealedCode}
           isSolved={isSolved}
           savedAnswer={savedAnswer}
-          nextLabel="ไปด่านที่ 3"
+          nextLabel={`ไปด่านที่ ${stageNumber + 1}`}
           onSolved={onSolved}
           onGoNext={onGoNext}
         />

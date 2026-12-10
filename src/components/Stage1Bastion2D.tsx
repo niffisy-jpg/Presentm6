@@ -19,8 +19,9 @@ import {
 } from '../utils/canvas2dVfx';
 import { decryptTextWithChain } from '../utils/crypto';
 import { sfx } from '../utils/sfx';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -31,6 +32,7 @@ interface StageProps {
   priorAnswers: string[];
   isSolved: boolean;
   savedAnswer?: string;
+  onAssistUsed?: (tier: AssistTier) => void;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
 }
@@ -38,7 +40,7 @@ interface StageProps {
 const W = 720;
 const H = 370;
 const FLOOR_Y = 304;
-const BOSS_MAX_HP = 210;
+const BOSS_MAX_HP = 120;
 
 const ASSIST_TIERS: [
   DifficultyTierSpec,
@@ -47,11 +49,11 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เสริมเกราะ', effectSummary: 'เพิ่มพลังชีวิตเริ่มต้นเป็น 145', hint: 'กดปัดป้อง (Guard) ตอนวงแสงสีส้มหดเข้าหากลางตัวบอสจะได้ Perfect Parry' },
-  { level: 2, title: 'ตัวช่วย 2 · จังหวะกว้าง', effectSummary: 'ขยายช่วงเวลา Perfect Parry นานขึ้น', hint: 'ถ้าเห็นวงแสงสีแดงเข้ม ห้ามกดกันเด็ดขาด ให้กดหลบ (Dash) ออกข้างหรือกระโดดข้ามคลื่น' },
-  { level: 3, title: 'ตัวช่วย 3 · เพิ่มช่วงอมตะ', effectSummary: 'ลดดาเมจที่โดนและเพิ่มระยะอมตะตอน Dash', hint: 'บอสจะตั้งโล่ด้านหน้าระหว่างเดินเข้าหา ให้รอจังหวะ Parry หรืออ้อมไปฟันด้านหลัง' },
-  { level: 4, title: 'ตัวช่วย 4 · เบรกไว', effectSummary: 'เกจ Stagger บอสขึ้นเร็วขึ้น +50%', hint: 'เมื่อเกจสีเหลืองใต้เลือดบอสเต็ม บอสจะล้มและโดนโจมตีแรงขึ้นกว่า 2 เท่า' },
-  { level: 5, title: 'ตัวช่วย 5 · ฟื้นฟูต่อเนื่อง', effectSummary: 'ฟื้นพลังชีวิตต่อเนื่องและฟันแรงขึ้น 1.5 เท่า', hint: 'ช่วงเฟส 2 บอสจะฟันคอมโบ 2-3 จังหวะติด อย่าเพิ่งรีบสวนก่อนจังหวะสุดท้ายจบ' },
+  { level: 1, title: 'ตัวช่วย 1 · เฉลยจุดอ่อน + เพิ่มเลือด', effectSummary: 'เพิ่มพลังชีวิตเริ่มต้นเป็น 145', hint: 'ฟันด้านหน้าตอนปกติจะเข้า 0 DMG (IMMUNE)! ต้องกด Parry ท่าสีส้ม (+50% Stagger) หรือ Dash หลบท่าสีแดง เพื่อเปิดช่วง Overheat 1.6 วิ แล้วฟันเข้า 35–45 DMG!' },
+  { level: 2, title: 'ตัวช่วย 2 · จังหวะ Parry กว้าง', effectSummary: 'ขยายช่วงเวลา Perfect Parry นานขึ้น', hint: 'ถ้าเห็นวงแสงสีแดงเข้ม ห้ามกดกันเด็ดขาด ให้กด Dash (Space) เพื่อเปิด Overheat 1.6 วิ' },
+  { level: 3, title: 'ตัวช่วย 3 · เพิ่มช่วงอมตะ', effectSummary: 'ลดดาเมจที่โดนและเพิ่มระยะอมตะตอน Dash', hint: 'ระหว่าง Overheat หรือ Staggered บอสจะเปิดเกราะหลัง ให้รีบเข้าประชิดซัดคอมโบ' },
+  { level: 4, title: 'ตัวช่วย 4 · เบรกไว', effectSummary: 'เกจ Stagger บอสขึ้นเร็วขึ้น +50%', hint: 'Parry ท่าส้มเพียง 2 ครั้ง (หรือ 1–2 ครั้งด้วยตัวช่วย) ก็ทำให้เกจ Stagger เต็ม 100% ได้' },
+  { level: 5, title: 'ตัวช่วย 5 · เจาะเกราะ 30% + ฟื้นเลือด', effectSummary: 'ฟันหน้าทะลุเกราะได้ 30% และฟื้นพลังต่อเนื่อง', hint: 'ช่วงเฟส 2 บอสฟันคอมโบต่อเนื่อง รอจังหวะหลบท่าแดงสุดท้ายแล้วฟันสวนทันที' },
 ];
 
 type BossAction = 'APPROACH' | 'AMBER_SLASH' | 'RED_BREAKER' | 'COMBO_SWEEP' | 'RECOVER' | 'STAGGERED';
@@ -63,6 +65,7 @@ export function Stage1Bastion2D({
   priorAnswers,
   isSolved,
   savedAnswer,
+  onAssistUsed,
   onSolved,
   onGoNext,
 }: StageProps) {
@@ -77,11 +80,12 @@ export function Stage1Bastion2D({
   const [drills, setDrills] = useState({ parry: false, dodgeRed: false, strikeWeak: false });
 
   const [status, setStatus] = useState<'READY' | 'PLAYING' | 'LOST' | 'WON'>(isSolved ? 'WON' : 'READY');
-  const [hud, setHud] = useState({ hp: 100, maxHp: 100, bossHp: BOSS_MAX_HP, stagger: 0, parries: 0, msg: 'พร้อมดวล' });
+  const [hud, setHud] = useState({ hp: 100, maxHp: 100, bossHp: BOSS_MAX_HP, stagger: 0, parries: 0, overheat: 0, msg: 'พร้อมดวล' });
 
   const keysRef = useRef<Record<string, boolean>>({});
   const stickXRef = useRef<number>(0);
   const guardHeldRef = useRef(false);
+  const guardFromTouchRef = useRef(false);
 
   const simRef = useRef({
     status: isSolved ? ('WON' as const) : ('READY' as 'READY' | 'PLAYING' | 'LOST' | 'WON'),
@@ -108,6 +112,7 @@ export function Stage1Bastion2D({
     bossHp: BOSS_MAX_HP,
     bossHitFlash: 0,
     stagger: 0,
+    overheatTimer: 0,
     action: 'APPROACH' as BossAction,
     actTimer: 0.9,
     actDuration: 0.9,
@@ -168,6 +173,8 @@ export function Stage1Bastion2D({
     s.dashCd = 0;
     s.dashTimer = 0;
     s.guardActive = false;
+    guardHeldRef.current = false;
+    guardFromTouchRef.current = false;
     s.counterBuff = 0;
     s.guardBroken = 0;
     s.bx = 535;
@@ -176,6 +183,7 @@ export function Stage1Bastion2D({
     s.bossHp = BOSS_MAX_HP;
     s.bossHitFlash = 0;
     s.stagger = 0;
+    s.overheatTimer = 0;
     s.action = 'APPROACH';
     s.actTimer = tutMode ? 1.1 : 0.75;
     s.actDuration = tutMode ? 1.1 : 0.75;
@@ -184,15 +192,15 @@ export function Stage1Bastion2D({
     s.parries = 0;
     s.flash = 0;
     s.shake = 0;
-    s.banner = tutMode ? 'โหมดฝึกสอน: ลอง Parry สีส้ม & Dash หลบสีแดง!' : 'อ่านสีวงแสงแล้วปะทะ!';
-    s.bannerTimer = 1.6;
+    s.banner = tutMode ? 'โหมดฝึก: Parry ส้ม / Dash แดง -> Overheat 1.6s!' : 'Parry ส้ม หรือ Dash แดง เพื่อเปิด Overheat!';
+    s.bannerTimer = 1.8;
     s.waves = [];
     s.ghosts = [];
     s.sparks = [];
     s.rings = [];
     s.popups = [];
     setStatus('PLAYING');
-    setHud({ hp: maxHp, maxHp, bossHp: BOSS_MAX_HP, stagger: 0, parries: 0, msg: tutMode ? 'ฝึกซ้อม' : 'กำลังดวล' });
+    setHud({ hp: maxHp, maxHp, bossHp: BOSS_MAX_HP, stagger: 0, parries: 0, overheat: 0, msg: tutMode ? 'ฝึกซ้อม' : 'กำลังดวล' });
     startBgm(1);
   }, []);
 
@@ -218,68 +226,75 @@ export function Stage1Bastion2D({
     sfx.slash();
 
     const dist = Math.abs(s.px - s.bx);
-    if (dist <= 116 && Math.abs(s.py - s.by) <= 82) {
+    if (dist <= 118 && Math.abs(s.py - s.by) <= 82) {
       const playerInFrontOfBoss = Math.sign(s.px - s.bx) === s.bFacing;
-      const bossBlocking =
-        s.action === 'APPROACH' && playerInFrontOfBoss && s.counterBuff <= 0 && s.py >= FLOOR_Y - 18;
-
-      if (bossBlocking) {
-        s.bossHp = Math.max(0, s.bossHp - 3);
-        s.stagger = Math.min(100, s.stagger + 4);
-        s.vx = -s.bFacing * 170;
-        sfx.parry();
-        pushSparks(s.bx + s.bFacing * 26, FLOOR_Y - 48, '#F59E0B', 8);
-        pushPopup(s.bx, FLOOR_Y - 94, 'BLOCKED -3', '#FBBF24');
-        s.actTimer = Math.min(s.actTimer, 0.12);
-        return;
-      }
-
       const isStaggered = s.action === 'STAGGERED';
-      const wasCounter = s.counterBuff > 0;
-      const baseDmg = wasCounter ? 26 : 12;
-      const tierMult = tier >= 5 ? 1.5 : 1;
-      const stagMult = isStaggered ? 2.2 : 1;
-      const dmg = Math.round(baseDmg * tierMult * stagMult);
-      s.bossHp = Math.max(0, s.bossHp - dmg);
-      s.bossHitFlash = 0.12;
-      if (tutorialRef.current && (isStaggered || !playerInFrontOfBoss || wasCounter)) {
-        setDrills((d) => (d.strikeWeak ? d : { ...d, strikeWeak: true }));
-      }
-      if (wasCounter) {
-        s.counterBuff = 0;
-        s.banner = `COUNTER -${dmg}!`;
-        s.bannerTimer = 0.75;
-      }
-      if (!isStaggered) {
-        const stagGain = (wasCounter ? 22 : 11) * (tier >= 4 ? 1.5 : 1);
-        s.stagger = Math.min(100, s.stagger + stagGain);
-        if (s.stagger >= 100) {
-          s.action = 'STAGGERED';
-          s.actTimer = 3.2;
-          s.actDuration = 3.2;
-          s.shake = 8;
-          s.banner = 'STAGGER! ซัดชุดใหญ่!';
-          s.bannerTimer = 1.4;
-          sfx.breakStun();
-          pushRing(s.bx, FLOOR_Y - 50, '#FACC15', 110);
-          pushPopup(s.bx, FLOOR_Y - 110, 'STAGGER BREAK!', '#FACC15');
+      const isOverheated = s.overheatTimer > 0;
+      const isVulnerable = isStaggered || isOverheated;
+
+      if (!isVulnerable && (playerInFrontOfBoss || s.action === 'APPROACH')) {
+        if (tier >= 5) {
+          const pierceDmg = 12; // 30% of ~40 DMG
+          s.bossHp = Math.max(0, s.bossHp - pierceDmg);
+          s.bossHitFlash = 0.08;
+          s.stagger = Math.min(100, s.stagger + 6);
+          sfx.hit();
+          pushSparks(s.bx + s.bFacing * 24, FLOOR_Y - 48, '#38BDF8', 8);
+          pushPopup(s.bx, FLOOR_Y - 94, `PIERCE -${pierceDmg}`, '#38BDF8');
+        } else {
+          s.vx = -s.bFacing * 150;
+          sfx.parry();
+          pushSparks(s.bx + s.bFacing * 26, FLOOR_Y - 48, '#F59E0B', 10);
+          pushPopup(s.bx, FLOOR_Y - 96, 'IMMUNE (0)', '#FBBF24');
+          return;
         }
+      } else {
+        const wasCounter = s.counterBuff > 0;
+        const dmg = isStaggered ? 45 : wasCounter ? 42 : 35 + Math.floor(Math.random() * 6);
+        s.bossHp = Math.max(0, s.bossHp - dmg);
+        s.bossHitFlash = 0.14;
+        if (tutorialRef.current) {
+          setDrills((d) => (d.strikeWeak ? d : { ...d, strikeWeak: true }));
+        }
+        if (wasCounter) {
+          s.counterBuff = 0;
+          s.banner = `OVERHEAT COUNTER -${dmg}!`;
+          s.bannerTimer = 0.8;
+        }
+        if (!isStaggered) {
+          const stagGain = (wasCounter ? 18 : 12) * (tier >= 4 ? 1.5 : 1);
+          s.stagger = Math.min(100, s.stagger + stagGain);
+          if (s.stagger >= 100) {
+            s.action = 'STAGGERED';
+            s.actTimer = 3.0;
+            s.actDuration = 3.0;
+            s.shake = 8;
+            s.banner = 'STAGGER BREAK! ซัดชุดใหญ่!';
+            s.bannerTimer = 1.4;
+            sfx.breakStun();
+            pushRing(s.bx, FLOOR_Y - 50, '#FACC15', 110);
+            pushPopup(s.bx, FLOOR_Y - 110, 'STAGGER BREAK!', '#FACC15');
+          }
+        }
+        s.shake = Math.max(s.shake, wasCounter || isStaggered ? 7 : 4);
+        sfx.hit();
+        pushSparks(s.bx, s.by - 48, isStaggered ? '#FACC15' : '#FB923C', 14);
+        pushPopup(s.bx + (Math.random() - 0.5) * 20, FLOOR_Y - 90, `-${dmg}!`, '#FACC15');
       }
-      s.shake = Math.max(s.shake, wasCounter || isStaggered ? 6 : 3);
-      sfx.hit();
-      pushSparks(s.bx, s.by - 48, isStaggered ? '#FACC15' : '#38BDF8', 12);
-      pushPopup(s.bx + (Math.random() - 0.5) * 20, FLOOR_Y - 88, `-${dmg}`, isStaggered ? '#FACC15' : '#6EE7B7');
 
       if (s.bossHp <= 0) {
         if (tutorialRef.current) {
           s.bossHp = BOSS_MAX_HP;
           s.stagger = 0;
+          s.overheatTimer = 0;
           s.banner = 'ฝึกปราบบอสสำเร็จ! รีเซ็ตหุ่นฝึก...';
           s.bannerTimer = 1.4;
           pushRing(s.bx, FLOOR_Y - 50, '#38BDF8', 130);
           sfx.win();
         } else {
           s.status = 'WON';
+          guardHeldRef.current = false;
+          guardFromTouchRef.current = false;
           setStatus('WON');
           stopBgm();
           sfx.win();
@@ -311,9 +326,10 @@ export function Stage1Bastion2D({
     pushSparks(s.px, s.py - 28, '#38BDF8', 8);
   }, []);
 
-  const setGuard = useCallback((active: boolean) => {
+  const setGuard = useCallback((active: boolean, fromTouch = false) => {
     const s = simRef.current;
     guardHeldRef.current = active;
+    guardFromTouchRef.current = active ? fromTouch : false;
     if (active && !s.guardActive && s.guardBroken <= 0) {
       s.guardStartAt = performance.now();
     }
@@ -372,6 +388,8 @@ export function Stage1Bastion2D({
         pushPopup(s.px, s.py - 72, 'PRACTICE HEAL!', '#38BDF8');
       } else {
         s.status = 'LOST';
+        guardHeldRef.current = false;
+        guardFromTouchRef.current = false;
         setStatus('LOST');
         stopBgm();
       }
@@ -386,36 +404,51 @@ export function Stage1Bastion2D({
       const tier = assistRef.current;
       const dist = Math.abs(s.px - s.bx);
       if (dist > range || Math.abs(s.py - s.by) > 80) {
-        if (kind === 'RED' && tutorialRef.current) {
-          setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+        if (kind === 'RED') {
+          s.overheatTimer = 1.6;
+          s.banner = 'หลบท่าแดงสำเร็จ! OVERHEAT 1.6 วิ!';
+          s.bannerTimer = 1.0;
+          pushRing(s.bx, FLOOR_Y - 48, '#FB923C', 92);
+          pushPopup(s.bx, FLOOR_Y - 108, 'OVERHEAT 1.6s!', '#FB923C');
+          if (tutorialRef.current) {
+            setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+          }
         }
         return;
       }
       if (s.invuln > 0) {
-        s.banner = 'หลบพ้นจังหวะ!';
-        s.bannerTimer = 0.55;
-        if (kind === 'RED' && tutorialRef.current) {
-          setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+        s.banner = kind === 'RED' ? 'DASH หลบท่าแดง -> OVERHEAT!' : 'หลบพ้นจังหวะ!';
+        s.bannerTimer = 0.85;
+        if (kind === 'RED') {
+          s.overheatTimer = 1.6;
+          pushRing(s.bx, FLOOR_Y - 48, '#FB923C', 92);
+          pushPopup(s.bx, FLOOR_Y - 108, 'OVERHEAT 1.6s!', '#FB923C');
+          if (tutorialRef.current) {
+            setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+          }
+        } else {
+          pushPopup(s.px, s.py - 68, 'EVADE!', '#38BDF8');
         }
-        pushPopup(s.px, s.py - 68, 'EVADE!', '#38BDF8');
         return;
       }
 
-      const parryWindowMs = (tier >= 2 || tutorialRef.current) ? 380 : 240;
+      const parryWindowMs = ((tier >= 2 || tutorialRef.current) ? 380 : 240) + (guardFromTouchRef.current ? 80 : 0);
       const heldFor = performance.now() - s.guardStartAt;
 
       if (kind === 'AMBER' && s.guardActive && heldFor <= parryWindowMs) {
         s.parries += 1;
         s.counterBuff = 2.2;
-        const stagGain = 34 * (tier >= 4 ? 1.5 : 1);
+        s.overheatTimer = 1.6;
+        const stagGain = 50 * (tier >= 4 ? 1.5 : 1);
         s.stagger = Math.min(100, s.stagger + stagGain);
         s.shake = 7;
         sfx.parry();
         pushSparks((s.px + s.bx) / 2, FLOOR_Y - 48, '#22C55E', 20);
         pushRing((s.px + s.bx) / 2, FLOOR_Y - 48, '#4ADE80', 82);
-        pushPopup(s.px, s.py - 72, 'PERFECT PARRY!', '#4ADE80');
-        s.banner = 'PERFECT PARRY!';
-        s.bannerTimer = 0.9;
+        pushPopup(s.px, s.py - 72, 'PARRY! +50% STAGGER', '#4ADE80');
+        pushPopup(s.bx, FLOOR_Y - 108, 'OVERHEAT 1.6s!', '#FB923C');
+        s.banner = 'PARRY! บอสติด OVERHEAT 1.6 วิ!';
+        s.bannerTimer = 1.0;
         if (tutorialRef.current) {
           setDrills((d) => (d.parry ? d : { ...d, parry: true }));
         }
@@ -423,7 +456,7 @@ export function Stage1Bastion2D({
           s.action = 'STAGGERED';
           s.actTimer = 3.2;
           s.actDuration = 3.2;
-          s.banner = 'เกจแตก! ซัดชุดใหญ่เลย!';
+          s.banner = 'STAGGER BREAK! ฟันเข้า 45 DMG!';
           s.bannerTimer = 1.4;
           sfx.breakStun();
           pushRing(s.bx, FLOOR_Y - 50, '#FACC15', 110);
@@ -484,6 +517,7 @@ export function Stage1Bastion2D({
         }
         if (s.guardBroken > 0) s.guardBroken = Math.max(0, s.guardBroken - dt);
         if (s.counterBuff > 0) s.counterBuff = Math.max(0, s.counterBuff - dt);
+        if (s.overheatTimer > 0) s.overheatTimer = Math.max(0, s.overheatTimer - dt);
         if (s.flash > 0) s.flash = Math.max(0, s.flash - dt);
         if (s.shake > 0) s.shake = Math.max(0, s.shake - 28 * dt);
         if (s.bannerTimer > 0) s.bannerTimer = Math.max(0, s.bannerTimer - dt);
@@ -701,10 +735,23 @@ export function Stage1Bastion2D({
         attackProgress: atkProg,
       });
 
-      // Shield arc + Telegraph indicator overlay
+      // Shield arc + Overheat / Telegraph indicator overlay
       ctx.save();
       ctx.translate(s.bx, s.by);
-      if (s.action === 'APPROACH') {
+      if (s.overheatTimer > 0 && !bossStunned) {
+        ctx.save();
+        ctx.strokeStyle = '#FB923C';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, -54, 52, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#FDE047';
+        ctx.font = 'bold 12px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`OVERHEAT ${s.overheatTimer.toFixed(1)}s · ฟันเข้า!`, 0, -118);
+      } else if (s.action === 'APPROACH') {
         ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -732,7 +779,7 @@ export function Stage1Bastion2D({
         ctx.fillStyle = '#FACC15';
         ctx.font = 'bold 13px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('STAGGERED · 2.2x DMG!', 0, -124);
+        ctx.fillText('STAGGERED · ฟันเข้า 45 DMG!', 0, -124);
       }
       ctx.restore();
 
@@ -781,7 +828,8 @@ export function Stage1Bastion2D({
           bossHp: Math.ceil(s.bossHp),
           stagger: Math.round(s.stagger),
           parries: s.parries,
-          msg: s.counterBuff > 0 ? 'พร้อมฟันสวน!' : s.guardBroken > 0 ? 'เกราะแตกชั่วคราว' : isTut ? 'ฝึกซ้อม' : 'กำลังดวล',
+          overheat: s.overheatTimer,
+          msg: s.overheatTimer > 0 ? 'OVERHEAT! ฟันได้เลย!' : s.counterBuff > 0 ? 'พร้อมฟันสวน!' : s.guardBroken > 0 ? 'เกราะแตกชั่วคราว' : isTut ? 'ฝึกซ้อม' : 'เกราะหน้าอมตะ',
         });
       }
 
@@ -796,8 +844,8 @@ export function Stage1Bastion2D({
   }, []);
 
   return (
-    <section aria-labelledby="stage1-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage1-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
           <span className="text-emerald-400">ด่านที่ 1 จาก 10</span>
           {isSolved && (
@@ -807,36 +855,51 @@ export function Stage1Bastion2D({
             </>
           )}
         </div>
-        <h1 id="stage1-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
+        <h1 id="stage1-title" className="text-lg font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
           ด่านที่ 1 · Iron Bastion
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          ปัดป้องท่า <span className="font-semibold text-amber-300">วงแสงสีส้ม</span> ให้ตรงจังหวะเพื่อเติมเกจ Stagger และกด <span className="font-semibold text-sky-300">Dash หลบ</span> เมื่อเห็น <span className="font-semibold text-red-400">วงแสงสีแดง</span> หรือกระโดดข้ามคลื่นพื้น
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          ฟันตรงๆ เข้า 0 DMG · Parry ส้ม / Dash แดง เปิด Overheat 1.6s แล้วฟันสวน
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          ฟันตรงๆ ตอนปกติจะเข้า <span className="font-semibold text-amber-300">0 DMG (IMMUNE)</span>! กด <span className="font-semibold text-amber-300">Parry ท่าส้ม</span> หรือ <span className="font-semibold text-sky-300">Dash หลบท่าแดง</span> เพื่อเปิดช่วง Overheat 1.6 วิแล้วฟันสวนให้เข้า
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
           stageNumber={1}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
-          tipText="เข้าฝึกจังหวะ Parry, Dash และตี Stagger ก่อนสู้จริงได้ตลอดเวลา"
+          tipText="เข้าฝึกจังหวะ Parry ส้ม & Dash แดง เพื่อเปิด Overheat 1.6 วิ ก่อนสู้จริงได้ตลอดเวลา"
           drills={[
             { label: 'Parry ท่าส้ม 1 ครั้ง', done: drills.parry },
-            { label: 'Dash/หลบท่าแดง 1 ครั้ง', done: drills.dodgeRed },
-            { label: 'ฟันหลัง/Stagger 1 ครั้ง', done: drills.strikeWeak },
+            { label: 'Dash หลบท่าแดง 1 ครั้ง', done: drills.dodgeRed },
+            { label: 'ฟันตอน Overheat 1 ครั้ง', done: drills.strikeWeak },
           ]}
         />
 
-        <div className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3 font-mono text-xs sm:grid-cols-4">
-          <div className="tabular-nums text-emerald-300">HP: {hud.hp}/{hud.maxHp}</div>
-          <div className="tabular-nums text-red-400">BOSS: {hud.bossHp}/{BOSS_MAX_HP}</div>
-          <div className="tabular-nums text-amber-300">STAGGER: {hud.stagger}%</div>
-          <div className="tabular-nums text-sky-300">PARRY: {hud.parries}</div>
-        </div>
-
         <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#080A0D]">
-          <canvas ref={canvasRef} width={W} height={H} className="block w-full touch-none select-none" />
+          <ArcadeHud
+            playerLabel="STRIKER"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText={`PARRY ${hud.parries} · ${hud.msg}`}
+            bossLabel="IRON BASTION"
+            bossHp={hud.bossHp}
+            bossMaxHp={BOSS_MAX_HP}
+            bossFillClass="bg-amber-500"
+            bossSubRatio={hud.stagger / 100}
+            bossSubFillClass="bg-amber-400"
+            bossSubText={`STAGGER ${hud.stagger}%`}
+            centerBadgeText={hud.overheat > 0 ? `OVERHEAT ${hud.overheat.toFixed(1)}s` : 'FRONT IMMUNE'}
+            centerBadgeTone={hud.overheat > 0 ? 'amber' : 'red'}
+          />
+          <div className="relative">
+            <canvas ref={canvasRef} width={W} height={H} className="block h-[38dvh] min-h-[230px] max-h-[340px] w-full object-contain bg-[#06090F] sm:h-auto sm:max-h-none touch-none select-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay active={status === 'PLAYING'} subtitle="IRON BASTION · OVERHEAT & PARRY" />
+          </div>
           {status !== 'PLAYING' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#090B0E]/88 p-6 text-center">
               <p className="text-lg font-bold text-white">
@@ -864,8 +927,8 @@ export function Stage1Bastion2D({
           )}
         </div>
 
-        {/* Ergonomic Analog Pad + Arcade Action Buttons */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/90 bg-[#0B0E14] p-3.5 sm:p-4">
+        {/* Ergonomic Analog Pad + Action Cluster */}
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/90 bg-[#0B0E14] p-2 sm:p-4">
           <AnalogJoystick
             mode="horizontal"
             label="เดิน / ดันขึ้นกระโดด"
@@ -873,36 +936,36 @@ export function Stage1Bastion2D({
             onFlickUp={triggerJump}
           />
 
-          <div className="grid flex-1 min-w-[185px] grid-cols-2 gap-2.5">
-            <TouchActionButton
-              onHoldChange={setGuard}
-              className="inline-flex min-h-[54px] items-center justify-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-xs font-semibold text-amber-300 active:bg-amber-500/35 cursor-pointer"
-            >
-              <Shield className="h-4 w-4 shrink-0" />
-              <span>Parry <span className="hidden sm:inline">(K)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              onPress={triggerAttack}
-              className="inline-flex min-h-[54px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold text-zinc-950 active:bg-emerald-400 cursor-pointer"
-            >
-              <Sword className="h-4 w-4 shrink-0" />
-              <span>ฟัน <span className="hidden sm:inline">(J)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              onPress={triggerDash}
-              className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-xl border border-sky-500/50 bg-sky-500/15 px-3 text-xs font-semibold text-sky-300 active:bg-sky-500/35 cursor-pointer"
-            >
-              <Zap className="h-4 w-4 shrink-0" />
-              <span>Dash <span className="hidden sm:inline">(Space)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              onPress={triggerJump}
-              className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-semibold text-zinc-200 active:bg-zinc-700 cursor-pointer"
-            >
-              <ArrowUp className="h-4 w-4 shrink-0" />
-              <span>กระโดด <span className="hidden sm:inline">(W)</span></span>
-            </TouchActionButton>
-          </div>
+          <ActionCluster
+            primary={{
+              label: 'ฟัน',
+              keyHint: '(J)',
+              icon: <Sword className="h-4 w-4 shrink-0" />,
+              onPress: triggerAttack,
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'Parry',
+              keyHint: '(K)',
+              icon: <Shield className="h-3.5 w-3.5 shrink-0" />,
+              onHoldChange: (h) => setGuard(h, true),
+              tone: 'amber',
+            }}
+            midLeft={{
+              label: 'กระโดด',
+              keyHint: '(W)',
+              icon: <ArrowUp className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerJump,
+              tone: 'zinc',
+            }}
+            bottomLeft={{
+              label: 'Dash',
+              keyHint: '(Space)',
+              icon: <Zap className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerDash,
+              tone: 'sky',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -910,7 +973,10 @@ export function Stage1Bastion2D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm

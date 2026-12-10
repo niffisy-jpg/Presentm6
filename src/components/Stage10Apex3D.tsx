@@ -18,8 +18,9 @@ import {
   createTelegraphBeacon,
   disposeSceneObjects,
 } from '../utils/threeSetup';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -32,9 +33,10 @@ interface StageProps {
   savedAnswer?: string;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
+  onAssistUsed?: (tier: AssistTier) => void;
 }
 
-const BOSS_HP_MAX = 440;
+const BOSS_HP_MAX = 360;
 const ARENA_R = 12.6;
 
 const ASSIST_TIERS: [
@@ -44,11 +46,36 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เลือดเพิ่ม', effectSummary: 'เพิ่มพลังชีวิตเป็น 165', hint: 'ท่าฟันสีส้ม (Amber) กด Guard ค้างหรือกะจังหวะ Parry ได้ แต่ท่าพุ่งสีแดง (Crimson) ต้องกด Dash หลบ!' },
-  { level: 2, title: 'ตัวช่วย 2 · บอสดาเมจเบาลง', effectSummary: 'ลดความรุนแรงทุกท่าบอสลง 30%', hint: 'เฟส 2 มีลูกกระสุนกระจาย 5 ทางและ Meteor ตกพร้อมกัน 2 จุด ให้ Dash ออกนอกวงแดง' },
-  { level: 3, title: 'ตัวช่วย 3 · เกจ Burst ขึ้นไว', effectSummary: 'เก็บเกจท่า Burst (U) เร็วขึ้น +50%', hint: 'เฟส 2 บอสจะกางโล่พลังงาน ต้องกดใช้ Burst Skill (100 เกจ) เพื่อพังโล่' },
-  { level: 4, title: 'ตัวช่วย 4 · ปัดป้องง่ายขึ้น', effectSummary: 'ขยายจังหวะ Guard/Parry และระยะ Dash อมตะ', hint: 'เฟส 3 บอสจะปล่อยลำแสงกวาดรอบสนามและคลื่นคู่ ต้องกระโดดหรือ Dash ข้ามให้พ้น' },
-  { level: 5, title: 'ตัวช่วย 5 · ฟื้นฟูต่อเนื่อง', effectSummary: 'ฟื้นพลังชีวิตและเกจ Burst อัตโนมัติต่อเนื่อง', hint: 'เปิด Auto-Cam ไว้หรือใช้ 1 นิ้วลากบนจอช่วยหมุนมุมกล้องให้เห็นวงพื้นรอบตัวชัดขึ้น' },
+  {
+    level: 1,
+    title: 'ตัวช่วย 1 · เฉลยโล่อมตะ & เลือดเพิ่ม',
+    effectSummary: 'เพิ่ม HP 165 + เฉลยกลไกทำลายโล่และ Final Clash',
+    hint: 'เฟส 2+ โล่บอสอมตะ 0 DMG ต้องเก็บเกจกด Burst (U) พังโล่! พอเลือดบอสเหลือ ≤15 จะติด 1 HP เข้าช่วง Final Clash ให้กดฟัน (J) หรือแตะให้ตรงแถบสีทองเพื่อปิดฉาก!',
+  },
+  {
+    level: 2,
+    title: 'ตัวช่วย 2 · บอสดาเมจเบาลง',
+    effectSummary: 'ลดความรุนแรงทุกท่าบอสลง 30%',
+    hint: 'Spark ส้ม=Guard/Parry ได้ แต่ Spark แดงและ Meteor ต้องกด Dash หลบเท่านั้น',
+  },
+  {
+    level: 3,
+    title: 'ตัวช่วย 3 · เกจ Burst ขึ้นไว',
+    effectSummary: 'เก็บเกจท่า Burst (U) เร็วขึ้น +50%',
+    hint: 'ฟันใส่โล่เพื่อเก็บเกจ Burst ได้ หรือทำ Perfect Parry ท่าส้มจะพุ่งขึ้นทันที +42 เกจ',
+  },
+  {
+    level: 4,
+    title: 'ตัวช่วย 4 · ปัดป้อง & Final Clash ง่ายขึ้น',
+    effectSummary: 'ขยายจังหวะ Parry + แถบทอง Final Clash กว้างขึ้น',
+    hint: 'เฟส 3 มีเลเซอร์กวาดและวงคลื่นคู่ ให้กระโดดข้ามหรือ Dash ทะลุจังหวะคลื่น',
+  },
+  {
+    level: 5,
+    title: 'ตัวช่วย 5 · ทะลุโล่ & ฟื้นฟูต่อเนื่อง',
+    effectSummary: 'ตีทะลุโล่ 35% + ฟื้น HP และ Burst อัตโนมัติต่อเนื่อง',
+    hint: 'ช่วง Final Clash ท้ายเกม อย่าลืมกดให้ตรงแถบสีทองเพื่อปลดปล่อย Limit Break!',
+  },
 ];
 
 const _camPos = new THREE.Vector3();
@@ -63,6 +90,7 @@ export function Stage10Apex3D({
   savedAnswer,
   onSolved,
   onGoNext,
+  onAssistUsed,
 }: StageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [assistTier, setAssistTier] = useState<AssistTier>(0);
@@ -86,12 +114,18 @@ export function Stage10Apex3D({
     charge: 50,
     stagger: 0,
     phase: 1,
+    shielded: false,
     alert: 'พร้อมประลอง',
+    finalClashActive: false,
+    clashCursor: 0.5,
+    clashMin: 0.4,
+    clashMax: 0.6,
   });
 
   const keysRef = useRef<Record<string, boolean>>({});
   const joyRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const guardHeldRef = useRef(false);
+  const guardFromTouchRef = useRef(false);
   const dragPtrRef = useRef<{ id: number; lastX: number } | null>(null);
 
   const simRef = useRef({
@@ -139,77 +173,180 @@ export function Stage10Apex3D({
     pendingSparks: [] as Array<{ x: number; y: number; z: number; color: number; count: number }>,
     pendingShockwaves: [] as Array<{ x: number; y: number; z: number; color: number; maxScale?: number }>,
     alert: 'ดวลบอสสุดท้าย',
+    finalClash: {
+      active: false,
+      cursor: 0.1,
+      dir: 1,
+      speed: 1.45,
+      winMin: 0.4,
+      winMax: 0.6,
+    },
   });
 
   const revealedCode = decryptTextWithChain(rewardCipher, priorAnswers);
 
-  const startGame = useCallback((tutMode = tutorialRef.current) => {
-    setIsTutorial(tutMode);
-    tutorialRef.current = tutMode;
-    if (tutMode) {
-      setDrills({ parryAmber: false, dodgeRed: false, useBurst: false });
-    }
-    const maxHp = assistRef.current >= 1 ? 165 : 120;
-    const s = simRef.current;
-    s.status = 'PLAYING';
-    s.px = 0;
-    s.py = 0;
-    s.pz = 9;
-    s.vy = 0;
-    s.grounded = true;
-    s.camAngle = 0;
-    s.shake = 0;
-    s.hp = maxHp;
-    s.maxHp = maxHp;
-    s.charge = tutMode ? 120 : 50;
-    s.invuln = 0;
-    s.dashCd = 0;
-    s.dashTimer = 0;
-    s.atkCd = 0;
-    s.atkFlash = 0;
-    s.guardActive = false;
-    s.bx = 0;
-    s.bz = -2.5;
-    s.bYaw = 0;
-    s.bossHp = BOSS_HP_MAX;
-    s.stagger = 0;
-    s.stunTimer = 0;
-    s.shielded = false;
-    s.bossState = 'CHASE';
-    s.comboHitsLeft = 0;
-    s.stateTimer = 1.25;
-    s.ringA = { active: false, r: 0, hit: false };
-    s.ringB = { active: false, r: 0, hit: false };
-    s.ringCd = 3.0;
-    s.volleyCd = 2.6;
-    s.volleyWarn = 0;
-    s.meteors = [];
-    s.meteorBeamTimer = 0;
-    s.meteorCd = 4.6;
-    s.bolts = [];
-    s.pendingSparks = [];
-    s.pendingShockwaves = [];
-    s.alert = tutMode ? 'โหมดฝึก: ฝึก Parry ท่าส้ม · Dash ท่าแดง · กด Burst (U)!' : 'Phase 1/3 · Spark ส้ม=Parry · Spark แดง=Dash หลบ!';
-    setStatus('PLAYING');
-    startBgm(10);
-  }, []);
+  const startGame = useCallback(
+    (tutMode = tutorialRef.current) => {
+      setIsTutorial(tutMode);
+      tutorialRef.current = tutMode;
+      if (tutMode) {
+        setDrills({ parryAmber: false, dodgeRed: false, useBurst: false });
+      }
+      const maxHp = assistRef.current >= 1 ? 165 : 120;
+      const s = simRef.current;
+      guardHeldRef.current = false;
+      guardFromTouchRef.current = false;
+      s.status = 'PLAYING';
+      s.px = 0;
+      s.py = 0;
+      s.pz = 9;
+      s.vy = 0;
+      s.grounded = true;
+      s.camAngle = 0;
+      s.shake = 0;
+      s.hp = maxHp;
+      s.maxHp = maxHp;
+      s.charge = tutMode ? 120 : 50;
+      s.invuln = 0;
+      s.dashCd = 0;
+      s.dashTimer = 0;
+      s.atkCd = 0;
+      s.atkFlash = 0;
+      s.guardActive = false;
+      s.bx = 0;
+      s.bz = -2.5;
+      s.bYaw = 0;
+      s.bossHp = BOSS_HP_MAX;
+      s.stagger = 0;
+      s.stunTimer = 0;
+      s.shielded = false;
+      s.bossState = 'CHASE';
+      s.comboHitsLeft = 0;
+      s.stateTimer = 1.25;
+      s.ringA = { active: false, r: 0, hit: false };
+      s.ringB = { active: false, r: 0, hit: false };
+      s.ringCd = 3.0;
+      s.volleyCd = 2.6;
+      s.volleyWarn = 0;
+      s.meteors = [];
+      s.meteorBeamTimer = 0;
+      s.meteorCd = 4.6;
+      s.bolts = [];
+      s.pendingSparks = [];
+      s.pendingShockwaves = [];
+      s.finalClash = { active: false, cursor: 0.1, dir: 1, speed: 1.45, winMin: 0.4, winMax: 0.6 };
+      s.alert = tutMode
+        ? 'โหมดฝึก: ฝึก Parry ท่าส้ม · Dash ท่าแดง · กด Burst (U)!'
+        : 'Phase 1/3 · Spark ส้ม=Parry · Spark แดง=Dash หลบ!';
+      setStatus('PLAYING');
+      setHud({
+        hp: maxHp,
+        maxHp,
+        bossHp: BOSS_HP_MAX,
+        charge: s.charge,
+        stagger: 0,
+        phase: 1,
+        shielded: false,
+        alert: s.alert,
+        finalClashActive: false,
+        clashCursor: 0.1,
+        clashMin: 0.4,
+        clashMax: 0.6,
+      });
+      startBgm(stageNumber);
+    },
+    [stageNumber],
+  );
 
   const handleToggleTutorial = useCallback(() => {
     const nextTut = !tutorialRef.current;
     startGame(nextTut);
   }, [startGame]);
 
+  const enterFinalClashIfReady = (s: typeof simRef.current): boolean => {
+    if (tutorialRef.current) return false;
+    if (s.bossHp <= 15 && !s.finalClash.active) {
+      s.bossHp = 1;
+      s.shielded = false;
+      s.stunTimer = 0;
+      s.bossState = 'CHASE';
+      s.ringA.active = false;
+      s.ringB.active = false;
+      s.meteors = [];
+      s.bolts = [];
+      const wider = assistRef.current >= 4;
+      s.finalClash = {
+        active: true,
+        cursor: 0.08,
+        dir: 1,
+        speed: wider ? 1.05 : 1.5,
+        winMin: wider ? 0.34 : 0.4,
+        winMax: wider ? 0.66 : 0.6,
+      };
+      s.alert = 'FINAL CLASH! กด LIMIT BREAK (J) ให้ตรงแถบทอง!';
+      sfx.warnAmber();
+      return true;
+    }
+    return false;
+  };
+
+  const triggerFinalClashStrike = useCallback(() => {
+    const s = simRef.current;
+    if (s.status !== 'PLAYING' || !s.finalClash.active) return;
+    const { cursor, winMin, winMax } = s.finalClash;
+    if (cursor >= winMin && cursor <= winMax) {
+      s.finalClash.active = false;
+      s.bossHp = 0;
+      s.shake = 0.6;
+      s.pendingSparks.push({ x: s.bx, y: 1.8, z: s.bz, color: 0xfacc15, count: 40 });
+      s.pendingShockwaves.push({ x: s.bx, y: 0.2, z: s.bz, color: 0xfacc15, maxScale: 9.0 });
+      guardHeldRef.current = false;
+      guardFromTouchRef.current = false;
+      s.status = 'WON';
+      setStatus('WON');
+      stopBgm();
+      sfx.win();
+    } else {
+      s.hp = Math.max(0, s.hp - 12);
+      s.shake = 0.35;
+      s.finalClash.cursor = 0.08;
+      s.finalClash.dir = 1;
+      s.alert = 'พลาดจังหวะ! กดให้ตรงแถบสีทอง!';
+      sfx.hurt();
+      if (s.hp <= 0) {
+        guardHeldRef.current = false;
+        guardFromTouchRef.current = false;
+        s.status = 'LOST';
+        setStatus('LOST');
+        stopBgm();
+      }
+    }
+  }, []);
+
   const triggerAttack = useCallback(() => {
     const s = simRef.current;
-    if (s.status !== 'PLAYING' || s.atkCd > 0) return;
+    if (s.status !== 'PLAYING') return;
+    if (s.finalClash.active) {
+      triggerFinalClashStrike();
+      return;
+    }
+    if (s.atkCd > 0) return;
     const tier = assistRef.current;
     s.atkCd = 0.26;
     s.atkFlash = 0.2;
     sfx.slash();
     if (Math.hypot(s.px - s.bx, s.pz - s.bz) <= 3.65 && s.py < 2.6) {
-      const chargeGain = tier >= 3 ? 26 : 18;
+      const chargeGain = tier >= 3 ? 28 : 20;
       s.charge = Math.min(200, s.charge + chargeGain);
-      const mult = s.stunTimer > 0 ? 2.1 : s.shielded ? 0.3 : 1.0;
+
+      if (s.shielded && tier < 5) {
+        s.pendingSparks.push({ x: s.bx, y: 1.5, z: s.bz, color: 0x38bdf8, count: 8 });
+        s.alert = 'โล่พลังงานอมตะ 0 DMG! กด Burst (U) พังโล่!';
+        sfx.parry();
+        return;
+      }
+
+      const mult = s.stunTimer > 0 ? 2.1 : s.shielded ? 0.35 : 1.0;
       const dmg = Math.round(14 * mult);
       s.bossHp = Math.max(0, s.bossHp - dmg);
       s.pendingSparks.push({ x: s.bx, y: 1.4, z: s.bz, color: s.stunTimer > 0 ? 0xfacc15 : 0x38bdf8, count: 12 });
@@ -226,7 +363,7 @@ export function Stage10Apex3D({
         }
       }
       sfx.hit();
-      if (s.bossHp <= 0) {
+      if (!enterFinalClashIfReady(s) && s.bossHp <= 0) {
         if (tutorialRef.current) {
           s.bossHp = BOSS_HP_MAX;
           s.shielded = false;
@@ -234,19 +371,14 @@ export function Stage10Apex3D({
           s.pendingShockwaves.push({ x: s.bx, y: 0.16, z: s.bz, color: 0x38bdf8, maxScale: 7.0 });
           s.alert = 'ฝึกปราบ Apex สำเร็จ! รีเซ็ตบอสฝึกซ้อม...';
           sfx.win();
-        } else {
-          s.status = 'WON';
-          setStatus('WON');
-          stopBgm();
-          sfx.win();
         }
       }
     }
-  }, []);
+  }, [triggerFinalClashStrike]);
 
   const triggerBurst = useCallback(() => {
     const s = simRef.current;
-    if (s.status !== 'PLAYING' || s.charge < 100) return;
+    if (s.status !== 'PLAYING' || s.finalClash.active || s.charge < 100) return;
     s.charge -= 100;
     s.shake = Math.max(s.shake, 0.45);
     s.pendingShockwaves.push({ x: s.px, y: 0.14, z: s.pz, color: 0xf97316, maxScale: 6.8 });
@@ -264,19 +396,12 @@ export function Stage10Apex3D({
         s.stunTimer = 2.8;
       }
       s.alert = `BURST SHATTER! (-${dmg})`;
-      if (s.bossHp <= 0) {
-        if (tutorialRef.current) {
-          s.bossHp = BOSS_HP_MAX;
-          s.shielded = false;
-          s.stagger = 0;
-          s.alert = 'ฝึกปราบ Apex สำเร็จ! รีเซ็ตบอสฝึกซ้อม...';
-          sfx.win();
-        } else {
-          s.status = 'WON';
-          setStatus('WON');
-          stopBgm();
-          sfx.win();
-        }
+      if (!enterFinalClashIfReady(s) && s.bossHp <= 0 && tutorialRef.current) {
+        s.bossHp = BOSS_HP_MAX;
+        s.shielded = false;
+        s.stagger = 0;
+        s.alert = 'ฝึกปราบ Apex สำเร็จ! รีเซ็ตบอสฝึกซ้อม...';
+        sfx.win();
       }
     } else {
       s.alert = 'BURST! (ควรเข้าใกล้บอสในระยะ 7 เมตร)';
@@ -285,7 +410,7 @@ export function Stage10Apex3D({
 
   const triggerJump = useCallback(() => {
     const s = simRef.current;
-    if (s.status !== 'PLAYING' || !s.grounded) return;
+    if (s.status !== 'PLAYING' || s.finalClash.active || !s.grounded) return;
     s.vy = 11.2;
     s.grounded = false;
     sfx.dash();
@@ -293,20 +418,24 @@ export function Stage10Apex3D({
 
   const triggerDash = useCallback(() => {
     const s = simRef.current;
-    if (s.status !== 'PLAYING' || s.dashCd > 0) return;
+    if (s.status !== 'PLAYING' || s.finalClash.active || s.dashCd > 0) return;
     s.dashTimer = 0.22;
     s.dashCd = 0.48;
     s.invuln = Math.max(s.invuln, assistRef.current >= 4 ? 0.4 : 0.3);
     s.pendingShockwaves.push({ x: s.px, y: 0.08, z: s.pz, color: 0x38bdf8, maxScale: 2.3 });
-    if (tutorialRef.current && (s.bossState === 'CRIMSON_CHARGE' || s.bossState === 'METEOR_WARN' || s.bossState === 'LASER_SWEEP')) {
+    if (
+      tutorialRef.current &&
+      (s.bossState === 'CRIMSON_CHARGE' || s.bossState === 'METEOR_WARN' || s.bossState === 'LASER_SWEEP')
+    ) {
       setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
     }
     sfx.dash();
   }, []);
 
-  const setGuard = useCallback((active: boolean) => {
+  const setGuard = useCallback((active: boolean, fromTouch = false) => {
     const s = simRef.current;
     guardHeldRef.current = active;
+    guardFromTouchRef.current = active ? fromTouch : false;
     if (active && !s.guardActive) s.guardAt = performance.now();
     s.guardActive = active;
   }, []);
@@ -323,7 +452,11 @@ export function Stage10Apex3D({
         triggerBurst();
       } else if (e.code === 'Space') {
         e.preventDefault();
-        triggerJump();
+        if (simRef.current.finalClash.active) {
+          triggerFinalClashStrike();
+        } else {
+          triggerJump();
+        }
       } else if (e.code === 'ShiftLeft') {
         e.preventDefault();
         triggerDash();
@@ -342,7 +475,7 @@ export function Stage10Apex3D({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [setGuard, triggerAttack, triggerBurst, triggerDash, triggerJump]);
+  }, [setGuard, triggerAttack, triggerBurst, triggerDash, triggerFinalClashStrike, triggerJump]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -398,7 +531,6 @@ export function Stage10Apex3D({
     guardSphere.visible = false;
     playerMesh.add(guardSphere);
 
-    // Towering 15-Part Textured Sovereign Apex Final Boss
     const apexTex = createArmorPlateTextures(renderer, '#1e1b4b', '#a855f7', 2);
     const shieldHexTex = createHexShieldTexture(renderer, '#38bdf8');
 
@@ -496,15 +628,18 @@ export function Stage10Apex3D({
     );
     scene.add(boss);
 
-    // Boss melee telegraph ring (amber = parryable, crimson = unblockable)
-    const telegraphMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.35 });
+    const telegraphMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.35,
+    });
     const telegraphRing = new THREE.Mesh(new THREE.RingGeometry(2.0, 4.2, 32), telegraphMat);
     telegraphRing.rotation.x = -Math.PI / 2;
     telegraphRing.position.y = 0.06;
     telegraphRing.visible = false;
     scene.add(telegraphRing);
 
-    // Sweeping Crimson Laser Beam (Phase 3)
     const laserBeam = new THREE.Mesh(
       new THREE.BoxGeometry(0.45, 0.45, 18),
       new THREE.MeshBasicMaterial({ color: 0xef4444 }),
@@ -512,7 +647,6 @@ export function Stage10Apex3D({
     laserBeam.visible = false;
     scene.add(laserBeam);
 
-    // Double Shockwave Rings
     const shockRingA = new THREE.Mesh(
       new THREE.RingGeometry(0.8, 1.05, 40),
       new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
@@ -529,7 +663,6 @@ export function Stage10Apex3D({
     shockRingB.visible = false;
     scene.add(shockRingA, shockRingB);
 
-    // Up to 3 Meteor Zones + Vertical Sky Impact Columns
     const meteorMeshes = Array.from({ length: 3 }, () => {
       const zone = new THREE.Mesh(
         new THREE.CylinderGeometry(2.6, 2.6, 0.08, 24),
@@ -545,7 +678,6 @@ export function Stage10Apex3D({
       return { zone, pillar };
     });
 
-    // Pooled Crimson Bolts (Phase 2+ 5-way volleys)
     const boltGeo = new THREE.SphereGeometry(0.28, 10, 10);
     const boltMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.45 });
     const boltMeshes = Array.from({ length: 24 }, () => {
@@ -595,316 +727,322 @@ export function Stage10Apex3D({
       if (s.meteorBeamTimer > 0) s.meteorBeamTimer = Math.max(0, s.meteorBeamTimer - dt);
 
       if (s.status === 'PLAYING') {
-        if (tier >= 5 || isTut) {
-          s.hp = Math.min(s.maxHp, s.hp + (isTut ? 10 : 5) * dt);
-          s.charge = Math.min(200, s.charge + (isTut ? 22 : 18) * dt);
-        }
-        if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
-        if (s.dashCd > 0) s.dashCd = Math.max(0, s.dashCd - dt);
-        if (s.dashTimer > 0) s.dashTimer = Math.max(0, s.dashTimer - dt);
-        if (s.atkCd > 0) s.atkCd = Math.max(0, s.atkCd - dt);
-        if (s.atkFlash > 0) s.atkFlash = Math.max(0, s.atkFlash - dt);
-        s.guardActive = guardHeldRef.current;
-
-        if (autoCamRef.current && !dragPtrRef.current && !keysRef.current['KeyQ'] && !keysRef.current['KeyE']) {
-          const desiredCam = Math.atan2(s.px - s.bx, s.pz - s.bz);
-          let cDiff = desiredCam - s.camAngle;
-          while (cDiff > Math.PI) cDiff -= Math.PI * 2;
-          while (cDiff < -Math.PI) cDiff += Math.PI * 2;
-          s.camAngle += cDiff * Math.min(1, 2.0 * dt);
-        }
-
-        let ix = joyRef.current.x;
-        let iz = joyRef.current.y;
-        if (keysRef.current['KeyA'] || keysRef.current['ArrowLeft']) ix -= 1;
-        if (keysRef.current['KeyD'] || keysRef.current['ArrowRight']) ix += 1;
-        if (keysRef.current['KeyW'] || keysRef.current['ArrowUp']) iz -= 1;
-        if (keysRef.current['KeyS'] || keysRef.current['ArrowDown']) iz += 1;
-        const spd = s.dashTimer > 0 ? 17.5 : s.guardActive ? 3.5 : 7.0;
-        if (Math.hypot(ix, iz) > 0.08) {
-          const cos = Math.cos(s.camAngle);
-          const sin = Math.sin(s.camAngle);
-          const wx = ix * cos + iz * sin;
-          const wz = -ix * sin + iz * cos;
-          const len = Math.hypot(wx, wz) || 1;
-          s.px += (wx / len) * spd * dt;
-          s.pz += (wz / len) * spd * dt;
-          s.pYaw = Math.atan2(wx, wz);
-        } else if (s.dashTimer > 0) {
-          s.px += Math.sin(s.pYaw) * spd * dt;
-          s.pz += Math.cos(s.pYaw) * spd * dt;
-        }
-
-        const r = Math.hypot(s.px, s.pz);
-        if (r > ARENA_R - 0.7) {
-          s.px *= (ARENA_R - 0.7) / r;
-          s.pz *= (ARENA_R - 0.7) / r;
-        }
-
-        s.vy -= 26 * dt;
-        s.py = Math.max(0, s.py + s.vy * dt);
-        if (s.py === 0) {
-          s.vy = 0;
-          s.grounded = true;
-        }
-
-        const phase = s.bossHp <= BOSS_HP_MAX * 0.35 ? 3 : s.bossHp <= BOSS_HP_MAX * 0.7 ? 2 : 1;
-        const dmgMult = tier >= 2 ? 0.7 : 1;
-
-        if (s.stunTimer > 0) {
-          s.stunTimer -= dt;
-          s.stagger = Math.max(0, (s.stunTimer / 2.8) * 100);
+        if (s.finalClash.active) {
+          s.finalClash.cursor += s.finalClash.dir * s.finalClash.speed * dt;
+          if (s.finalClash.cursor >= 1) {
+            s.finalClash.cursor = 1;
+            s.finalClash.dir = -1;
+          } else if (s.finalClash.cursor <= 0) {
+            s.finalClash.cursor = 0;
+            s.finalClash.dir = 1;
+          }
         } else {
-          const dx = s.px - s.bx;
-          const dz = s.pz - s.bz;
-          const dist = Math.hypot(dx, dz) || 1;
-          if (s.bossState !== 'LASER_SWEEP') {
-            s.bYaw = Math.atan2(dx, dz);
+          if (tier >= 5 || isTut) {
+            s.hp = Math.min(s.maxHp, s.hp + (isTut ? 10 : 5) * dt);
+            s.charge = Math.min(200, s.charge + (isTut ? 22 : 18) * dt);
+          }
+          if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
+          if (s.dashCd > 0) s.dashCd = Math.max(0, s.dashCd - dt);
+          if (s.dashTimer > 0) s.dashTimer = Math.max(0, s.dashTimer - dt);
+          if (s.atkCd > 0) s.atkCd = Math.max(0, s.atkCd - dt);
+          if (s.atkFlash > 0) s.atkFlash = Math.max(0, s.atkFlash - dt);
+          s.guardActive = guardHeldRef.current;
+
+          if (autoCamRef.current && !dragPtrRef.current && !keysRef.current['KeyQ'] && !keysRef.current['KeyE']) {
+            const desiredCam = Math.atan2(s.px - s.bx, s.pz - s.bz);
+            let cDiff = desiredCam - s.camAngle;
+            while (cDiff > Math.PI) cDiff -= Math.PI * 2;
+            while (cDiff < -Math.PI) cDiff += Math.PI * 2;
+            s.camAngle += cDiff * Math.min(1, 2.0 * dt);
           }
 
-          s.stateTimer -= dt;
-          if (s.bossState === 'CHASE') {
-            const chaseSpd = phase === 3 ? 4.2 : phase === 2 ? 3.5 : 3.1;
-            s.bx += (dx / dist) * chaseSpd * dt;
-            s.bz += (dz / dist) * chaseSpd * dt;
-            if (s.stateTimer <= 0 || dist < 3.2) {
-              if (phase >= 2 && !s.shielded && Math.random() < 0.42) {
-                s.shielded = true;
-                s.alert = 'บอสกางโล่พลังงาน! กด Burst (U) พังโล่!';
+          let ix = joyRef.current.x;
+          let iz = joyRef.current.y;
+          if (keysRef.current['KeyA'] || keysRef.current['ArrowLeft']) ix -= 1;
+          if (keysRef.current['KeyD'] || keysRef.current['ArrowRight']) ix += 1;
+          if (keysRef.current['KeyW'] || keysRef.current['ArrowUp']) iz -= 1;
+          if (keysRef.current['KeyS'] || keysRef.current['ArrowDown']) iz += 1;
+          const spd = s.dashTimer > 0 ? 17.5 : s.guardActive ? 3.5 : 7.0;
+          if (Math.hypot(ix, iz) > 0.08) {
+            const cos = Math.cos(s.camAngle);
+            const sin = Math.sin(s.camAngle);
+            const wx = ix * cos + iz * sin;
+            const wz = -ix * sin + iz * cos;
+            const len = Math.hypot(wx, wz) || 1;
+            s.px += (wx / len) * spd * dt;
+            s.pz += (wz / len) * spd * dt;
+            s.pYaw = Math.atan2(wx, wz);
+          } else if (s.dashTimer > 0) {
+            s.px += Math.sin(s.pYaw) * spd * dt;
+            s.pz += Math.cos(s.pYaw) * spd * dt;
+          }
+
+          const r = Math.hypot(s.px, s.pz);
+          if (r > ARENA_R - 0.7) {
+            s.px *= (ARENA_R - 0.7) / r;
+            s.pz *= (ARENA_R - 0.7) / r;
+          }
+
+          s.vy -= 26 * dt;
+          s.py = Math.max(0, s.py + s.vy * dt);
+          if (s.py === 0) {
+            s.vy = 0;
+            s.grounded = true;
+          }
+
+          const phase = s.bossHp <= BOSS_HP_MAX * 0.35 ? 3 : s.bossHp <= BOSS_HP_MAX * 0.7 ? 2 : 1;
+          const dmgMult = tier >= 2 ? 0.7 : 1;
+
+          if (s.stunTimer > 0) {
+            s.stunTimer -= dt;
+            s.stagger = Math.max(0, (s.stunTimer / 2.8) * 100);
+          } else {
+            const dx = s.px - s.bx;
+            const dz = s.pz - s.bz;
+            const dist = Math.hypot(dx, dz) || 1;
+            if (s.bossState !== 'LASER_SWEEP') {
+              s.bYaw = Math.atan2(dx, dz);
+            }
+
+            s.stateTimer -= dt;
+            if (s.bossState === 'CHASE') {
+              const chaseSpd = phase === 3 ? 4.2 : phase === 2 ? 3.5 : 3.1;
+              s.bx += (dx / dist) * chaseSpd * dt;
+              s.bz += (dz / dist) * chaseSpd * dt;
+              if (s.stateTimer <= 0 || dist < 3.2) {
+                if (phase >= 2 && !s.shielded && Math.random() < 0.45) {
+                  s.shielded = true;
+                  s.alert = 'บอสกางโล่อมตะ 0 DMG! กด Burst (U) พังโล่!';
+                }
+                const roll = Math.random();
+                if (phase === 3 && roll < 0.32) {
+                  s.bossState = 'LASER_SWEEP';
+                  s.laserAngle = s.bYaw - 1.25;
+                  s.laserDir = Math.random() < 0.5 ? 1 : -1;
+                  s.stateTimer = 2.0;
+                  s.alert = 'เลเซอร์กวาด! กระโดดข้ามหรือ Dash หลบ!';
+                  sfx.warnRed();
+                } else if (roll < 0.55) {
+                  s.bossState = 'CRIMSON_CHARGE';
+                  s.stateTimer = 0.72;
+                  s.alert = 'Spark แดงทะลุโล่! กด Dash หลบด่วน!';
+                  sfx.warnRed();
+                } else {
+                  s.bossState = 'AMBER_COMBO';
+                  s.comboHitsLeft = 2;
+                  s.stateTimer = 0.65;
+                  s.alert = 'Spark ส้ม 2 จังหวะ! เตรียม Guard/Parry!';
+                  sfx.warnAmber();
+                }
               }
-              const roll = Math.random();
-              if (phase === 3 && roll < 0.32) {
-                s.bossState = 'LASER_SWEEP';
-                s.laserAngle = s.bYaw - 1.25;
-                s.laserDir = Math.random() < 0.5 ? 1 : -1;
-                s.stateTimer = 2.0;
-                s.alert = 'เลเซอร์กวาด! กระโดดข้ามหรือ Dash หลบ!';
-                sfx.warnRed();
-              } else if (roll < 0.55) {
-                s.bossState = 'CRIMSON_CHARGE';
-                s.stateTimer = 0.72;
-                s.alert = 'Spark แดงทะลุโล่! กด Dash หลบด่วน!';
-                sfx.warnRed();
-              } else {
-                s.bossState = 'AMBER_COMBO';
-                s.comboHitsLeft = 2;
+            } else if (s.bossState === 'AMBER_COMBO') {
+              if (s.stateTimer <= 0) {
+                if (Math.hypot(s.px - s.bx, s.pz - s.bz) <= 4.1 && s.py < 1.5 && s.invuln <= 0) {
+                  const parryWin = (tier >= 4 || isTut ? 420 : 280) + (guardFromTouchRef.current ? 80 : 0);
+                  if (s.guardActive && performance.now() - s.guardAt <= parryWin) {
+                    s.charge = Math.min(200, s.charge + 42);
+                    s.stagger = Math.min(100, s.stagger + 35);
+                    s.pendingSparks.push({ x: s.px, y: 1.2, z: s.pz, color: 0xfacc15, count: 16 });
+                    shockwaves.spawn(s.px, 0.12, s.pz, 0xfacc15, 4.0);
+                    if (isTut) {
+                      setDrills((d) => (d.parryAmber ? d : { ...d, parryAmber: true }));
+                    }
+                    s.alert = 'PERFECT PARRY! (+42 Burst)';
+                    sfx.parry();
+                  } else if (s.guardActive) {
+                    s.hp = Math.max(0, s.hp - Math.round(7 * dmgMult));
+                    sfx.hit();
+                  } else {
+                    s.hp = Math.max(0, s.hp - Math.round(24 * dmgMult));
+                    s.invuln = 0.42;
+                    s.shake = Math.max(s.shake, 0.25);
+                    sparks.burst(s.px, 1.0, s.pz, 0xef4444, 12);
+                    sfx.hurt();
+                  }
+                }
+                s.comboHitsLeft -= 1;
+                if (s.comboHitsLeft > 0) {
+                  s.stateTimer = 0.48;
+                  sfx.warnAmber();
+                  s.bx += (dx / dist) * 1.4;
+                  s.bz += (dz / dist) * 1.4;
+                } else {
+                  s.bossState = 'RECOVER';
+                  s.stateTimer = 0.72;
+                }
+              }
+            } else if (s.bossState === 'CRIMSON_CHARGE') {
+              if (s.stateTimer <= 0) {
+                s.bx += (dx / dist) * Math.min(4.8, dist + 1.2);
+                s.bz += (dz / dist) * Math.min(4.8, dist + 1.2);
+                s.pendingSparks.push({ x: s.bx, y: 0.9, z: s.bz, color: 0xef4444, count: 14 });
+                shockwaves.spawn(s.bx, 0.14, s.bz, 0xef4444, 4.6);
+                s.shake = Math.max(s.shake, 0.28);
+                if (Math.hypot(s.px - s.bx, s.pz - s.bz) <= 3.6 && s.invuln <= 0) {
+                  const dmg = s.guardActive ? Math.round(32 * dmgMult) : Math.round(26 * dmgMult);
+                  s.hp = Math.max(0, s.hp - dmg);
+                  s.invuln = 0.55;
+                  s.alert = 'โดนท่าชาร์จสีแดงทะลุโล่! ต้องใช้ Dash หลบ!';
+                  sfx.hurt();
+                } else {
+                  if (isTut) {
+                    setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+                  }
+                  sfx.slash();
+                }
+                s.bossState = 'RECOVER';
+                s.stateTimer = 0.8;
+              }
+            } else if (s.bossState === 'LASER_SWEEP') {
+              s.laserAngle += s.laserDir * 1.65 * dt;
+              const lx = Math.sin(s.laserAngle);
+              const lz = Math.cos(s.laserAngle);
+              const relX = s.px - s.bx;
+              const relZ = s.pz - s.bz;
+              const proj = relX * lx + relZ * lz;
+              const perp = Math.abs(relX * -lz + relZ * lx);
+              if (proj > 0.5 && proj < 18 && perp < 0.75 && s.py < 1.35 && s.invuln <= 0) {
+                s.hp = Math.max(0, s.hp - Math.round(22 * dmgMult));
+                s.invuln = 0.52;
+                s.shake = Math.max(s.shake, 0.3);
+                sparks.burst(s.px, 1.0, s.pz, 0xef4444, 14);
+                sfx.hurt();
+              }
+              if (s.stateTimer <= 0) {
+                s.bossState = 'RECOVER';
                 s.stateTimer = 0.65;
-                s.alert = 'Spark ส้ม 2 จังหวะ! เตรียม Guard/Parry!';
-                sfx.warnAmber();
+              }
+            } else if (s.bossState === 'RECOVER') {
+              if (s.stateTimer <= 0) {
+                s.bossState = 'CHASE';
+                s.stateTimer = phase === 3 ? 0.95 : 1.35;
               }
             }
-          } else if (s.bossState === 'AMBER_COMBO') {
-            if (s.stateTimer <= 0) {
-              if (Math.hypot(s.px - s.bx, s.pz - s.bz) <= 4.1 && s.py < 1.5 && s.invuln <= 0) {
-                const parryWin = tier >= 4 || isTut ? 420 : 280;
-                if (s.guardActive && performance.now() - s.guardAt <= parryWin) {
-                  s.charge = Math.min(200, s.charge + 38);
-                  s.stagger = Math.min(100, s.stagger + 35);
-                  s.pendingSparks.push({ x: s.px, y: 1.2, z: s.pz, color: 0xfacc15, count: 16 });
-                  shockwaves.spawn(s.px, 0.12, s.pz, 0xfacc15, 4.0);
-                  if (isTut) {
-                    setDrills((d) => (d.parryAmber ? d : { ...d, parryAmber: true }));
+
+            if (phase >= 2) {
+              if (s.volleyWarn > 0) {
+                s.volleyWarn -= dt;
+                if (s.volleyWarn <= 0) {
+                  s.volleyCd = phase === 3 ? 2.1 : 3.0;
+                  const aim = Math.atan2(dx, dz);
+                  const bSpd = phase === 3 ? 11.0 : 9.0;
+                  for (const off of [-0.45, -0.22, 0, 0.22, 0.45]) {
+                    const a = aim + off;
+                    s.bolts.push({ x: s.bx, z: s.bz, vx: Math.sin(a) * bSpd, vz: Math.cos(a) * bSpd, life: 2.8 });
                   }
-                  s.alert = 'PERFECT PARRY! (+38 Burst)';
-                  sfx.parry();
-                } else if (s.guardActive) {
-                  s.hp = Math.max(0, s.hp - Math.round(7 * dmgMult));
-                  sfx.hit();
-                } else {
-                  s.hp = Math.max(0, s.hp - Math.round(24 * dmgMult));
-                  s.invuln = 0.42;
+                }
+              } else {
+                s.volleyCd -= dt;
+                if (s.volleyCd <= 0) {
+                  s.volleyWarn = 0.48;
+                  sfx.warnShot();
+                }
+              }
+            }
+
+            s.ringCd -= dt;
+            if (s.ringCd <= 0 && !s.ringA.active) {
+              s.ringA = { active: true, r: 1.2, hit: false };
+              if (phase === 3) {
+                s.ringB = { active: true, r: 0.2, hit: false };
+              }
+              s.ringCd = phase === 3 ? 3.2 : 4.4;
+              sfx.warnRed();
+            }
+            for (const ring of [s.ringA, s.ringB]) {
+              if (!ring.active) continue;
+              ring.r += (phase === 3 ? 8.2 : 6.6) * dt;
+              if (ring.r >= 1.2) {
+                const pd = Math.hypot(s.px - s.bx, s.pz - s.bz);
+                if (!ring.hit && Math.abs(pd - ring.r) < 0.78 && s.py < 0.92 && s.invuln <= 0) {
+                  ring.hit = true;
+                  s.hp = Math.max(0, s.hp - Math.round(20 * dmgMult));
+                  s.invuln = 0.45;
                   s.shake = Math.max(s.shake, 0.25);
-                  sparks.burst(s.px, 1.0, s.pz, 0xef4444, 12);
+                  sparks.burst(s.px, 0.7, s.pz, 0xef4444, 12);
                   sfx.hurt();
                 }
               }
-              s.comboHitsLeft -= 1;
-              if (s.comboHitsLeft > 0) {
-                s.stateTimer = 0.48;
-                sfx.warnAmber();
-                // Step forward toward player on hit 2
-                s.bx += (dx / dist) * 1.4;
-                s.bz += (dz / dist) * 1.4;
-              } else {
-                s.bossState = 'RECOVER';
-                s.stateTimer = 0.72;
-              }
+              if (ring.r > ARENA_R + 1.2) ring.active = false;
             }
-          } else if (s.bossState === 'CRIMSON_CHARGE') {
-            if (s.stateTimer <= 0) {
-              // Dash lunge toward player
-              s.bx += (dx / dist) * Math.min(4.8, dist + 1.2);
-              s.bz += (dz / dist) * Math.min(4.8, dist + 1.2);
-              s.pendingSparks.push({ x: s.bx, y: 0.9, z: s.bz, color: 0xef4444, count: 14 });
-              shockwaves.spawn(s.bx, 0.14, s.bz, 0xef4444, 4.6);
-              s.shake = Math.max(s.shake, 0.28);
-              if (Math.hypot(s.px - s.bx, s.pz - s.bz) <= 3.6 && s.invuln <= 0) {
-                // Pierces Guard!
-                const dmg = s.guardActive ? Math.round(32 * dmgMult) : Math.round(26 * dmgMult);
-                s.hp = Math.max(0, s.hp - dmg);
-                s.invuln = 0.55;
-                s.alert = 'โดนท่าชาร์จสีแดงทะลุโล่! ต้องใช้ Dash หลบ!';
-                sfx.hurt();
-              } else {
-                if (isTut) {
-                  setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+
+            if (phase >= 2) {
+              s.meteorCd -= dt;
+              if (s.meteorCd <= 0 && s.bossState !== 'METEOR_WARN') {
+                const count = phase === 3 ? 3 : 2;
+                s.meteors = [{ x: s.px, z: s.pz }];
+                for (let m = 1; m < count; m++) {
+                  const ang = Math.random() * Math.PI * 2;
+                  const rad = 3.2 + Math.random() * 4.5;
+                  s.meteors.push({ x: s.px + Math.cos(ang) * rad, z: s.pz + Math.sin(ang) * rad });
                 }
-                sfx.slash();
+                s.bossState = 'METEOR_WARN';
+                s.stateTimer = 1.35;
+                s.meteorCd = phase === 3 ? 4.0 : 5.4;
+                s.alert = `Meteor ${count} จุด! Dash ออกนอกวงแดง!`;
+                sfx.warnRed();
               }
-              s.bossState = 'RECOVER';
-              s.stateTimer = 0.8;
-            }
-          } else if (s.bossState === 'LASER_SWEEP') {
-            s.laserAngle += s.laserDir * 1.65 * dt;
-            const lx = Math.sin(s.laserAngle);
-            const lz = Math.cos(s.laserAngle);
-            const relX = s.px - s.bx;
-            const relZ = s.pz - s.bz;
-            const proj = relX * lx + relZ * lz;
-            const perp = Math.abs(relX * -lz + relZ * lx);
-            if (proj > 0.5 && proj < 18 && perp < 0.75 && s.py < 1.35 && s.invuln <= 0) {
-              s.hp = Math.max(0, s.hp - Math.round(22 * dmgMult));
-              s.invuln = 0.52;
-              s.shake = Math.max(s.shake, 0.3);
-              sparks.burst(s.px, 1.0, s.pz, 0xef4444, 14);
-              sfx.hurt();
-            }
-            if (s.stateTimer <= 0) {
-              s.bossState = 'RECOVER';
-              s.stateTimer = 0.65;
-            }
-          } else if (s.bossState === 'RECOVER') {
-            if (s.stateTimer <= 0) {
-              s.bossState = 'CHASE';
-              s.stateTimer = phase === 3 ? 0.95 : 1.35;
+              if (s.bossState === 'METEOR_WARN' && s.stateTimer <= 0) {
+                s.meteorBeamTimer = 0.42;
+                s.shake = Math.max(s.shake, 0.45);
+                let gotHit = false;
+                for (const m of s.meteors) {
+                  sparks.burst(m.x, 1.0, m.z, 0xf97316, 14);
+                  shockwaves.spawn(m.x, 0.12, m.z, 0xf97316, 4.2);
+                  if (Math.hypot(s.px - m.x, s.pz - m.z) < 2.6 && s.invuln <= 0) {
+                    gotHit = true;
+                  }
+                }
+                if (gotHit) {
+                  s.hp = Math.max(0, s.hp - Math.round(30 * dmgMult));
+                  s.invuln = 0.6;
+                  sfx.hurt();
+                } else {
+                  if (isTut) {
+                    setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
+                  }
+                  sfx.breakStun();
+                }
+                s.bossState = 'CHASE';
+                s.stateTimer = 1.0;
+              }
             }
           }
 
-          // Phase 2+: 5-way Crimson Bolt Volley with pre-shot cyan spark
-          if (phase >= 2) {
-            if (s.volleyWarn > 0) {
-              s.volleyWarn -= dt;
-              if (s.volleyWarn <= 0) {
-                s.volleyCd = phase === 3 ? 2.1 : 3.0;
-                const aim = Math.atan2(dx, dz);
-                const bSpd = phase === 3 ? 11.0 : 9.0;
-                for (const off of [-0.45, -0.22, 0, 0.22, 0.45]) {
-                  const a = aim + off;
-                  s.bolts.push({ x: s.bx, z: s.bz, vx: Math.sin(a) * bSpd, vz: Math.cos(a) * bSpd, life: 2.8 });
-                }
+          for (let i = s.bolts.length - 1; i >= 0; i--) {
+            const b = s.bolts[i];
+            b.x += b.vx * dt;
+            b.z += b.vz * dt;
+            b.life -= dt;
+            if (Math.hypot(b.x - s.px, b.z - s.pz) < 0.82 && s.invuln <= 0) {
+              if (s.guardActive) {
+                s.hp = Math.max(0, s.hp - Math.round(5 * dmgMult));
+                sfx.parry();
+              } else {
+                s.hp = Math.max(0, s.hp - Math.round(16 * dmgMult));
+                s.invuln = 0.42;
+                s.shake = Math.max(s.shake, 0.22);
+                sparks.burst(s.px, 1.0, s.pz, 0xef4444, 10);
+                sfx.hurt();
               }
+              s.bolts.splice(i, 1);
+              continue;
+            }
+            if (b.life <= 0 || Math.hypot(b.x, b.z) > ARENA_R + 2) s.bolts.splice(i, 1);
+          }
+
+          if (s.hp <= 0) {
+            if (isTut) {
+              s.hp = s.maxHp;
+              s.invuln = 1.0;
+              s.alert = 'โหมดฝึก: ฟื้นพลังเต็มอัตโนมัติ!';
             } else {
-              s.volleyCd -= dt;
-              if (s.volleyCd <= 0) {
-                s.volleyWarn = 0.48;
-                sfx.warnShot();
-              }
+              guardHeldRef.current = false;
+              guardFromTouchRef.current = false;
+              s.status = 'LOST';
+              setStatus('LOST');
+              stopBgm();
             }
-          }
-
-          // Shockwave Rings (Single in Phase 1-2, Double in Phase 3)
-          s.ringCd -= dt;
-          if (s.ringCd <= 0 && !s.ringA.active) {
-            s.ringA = { active: true, r: 1.2, hit: false };
-            if (phase === 3) {
-              s.ringB = { active: true, r: 0.2, hit: false };
-            }
-            s.ringCd = phase === 3 ? 3.2 : 4.4;
-            sfx.warnRed();
-          }
-          for (const ring of [s.ringA, s.ringB]) {
-            if (!ring.active) continue;
-            ring.r += (phase === 3 ? 8.2 : 6.6) * dt;
-            if (ring.r >= 1.2) {
-              const pd = Math.hypot(s.px - s.bx, s.pz - s.bz);
-              if (!ring.hit && Math.abs(pd - ring.r) < 0.78 && s.py < 0.92 && s.invuln <= 0) {
-                ring.hit = true;
-                s.hp = Math.max(0, s.hp - Math.round(20 * dmgMult));
-                s.invuln = 0.45;
-                s.shake = Math.max(s.shake, 0.25);
-                sparks.burst(s.px, 0.7, s.pz, 0xef4444, 12);
-                sfx.hurt();
-              }
-            }
-            if (ring.r > ARENA_R + 1.2) ring.active = false;
-          }
-
-          // Phase 2+: Twin/Triple Meteor Slam
-          if (phase >= 2) {
-            s.meteorCd -= dt;
-            if (s.meteorCd <= 0 && s.bossState !== 'METEOR_WARN') {
-              const count = phase === 3 ? 3 : 2;
-              s.meteors = [{ x: s.px, z: s.pz }];
-              for (let m = 1; m < count; m++) {
-                const ang = Math.random() * Math.PI * 2;
-                const rad = 3.2 + Math.random() * 4.5;
-                s.meteors.push({ x: s.px + Math.cos(ang) * rad, z: s.pz + Math.sin(ang) * rad });
-              }
-              s.bossState = 'METEOR_WARN';
-              s.stateTimer = 1.35;
-              s.meteorCd = phase === 3 ? 4.0 : 5.4;
-              s.alert = `Meteor ${count} จุด! Dash ออกนอกวงแดง!`;
-              sfx.warnRed();
-            }
-            if (s.bossState === 'METEOR_WARN' && s.stateTimer <= 0) {
-              s.meteorBeamTimer = 0.42;
-              s.shake = Math.max(s.shake, 0.45);
-              let gotHit = false;
-              for (const m of s.meteors) {
-                sparks.burst(m.x, 1.0, m.z, 0xf97316, 14);
-                shockwaves.spawn(m.x, 0.12, m.z, 0xf97316, 4.2);
-                if (Math.hypot(s.px - m.x, s.pz - m.z) < 2.6 && s.invuln <= 0) {
-                  gotHit = true;
-                }
-              }
-              if (gotHit) {
-                s.hp = Math.max(0, s.hp - Math.round(30 * dmgMult));
-                s.invuln = 0.6;
-                sfx.hurt();
-              } else {
-                if (isTut) {
-                  setDrills((d) => (d.dodgeRed ? d : { ...d, dodgeRed: true }));
-                }
-                sfx.breakStun();
-              }
-              s.bossState = 'CHASE';
-              s.stateTimer = 1.0;
-            }
-          }
-        }
-
-        // Update bolts
-        for (let i = s.bolts.length - 1; i >= 0; i--) {
-          const b = s.bolts[i];
-          b.x += b.vx * dt;
-          b.z += b.vz * dt;
-          b.life -= dt;
-          if (Math.hypot(b.x - s.px, b.z - s.pz) < 0.82 && s.invuln <= 0) {
-            if (s.guardActive) {
-              s.hp = Math.max(0, s.hp - Math.round(5 * dmgMult));
-              sfx.parry();
-            } else {
-              s.hp = Math.max(0, s.hp - Math.round(16 * dmgMult));
-              s.invuln = 0.42;
-              s.shake = Math.max(s.shake, 0.22);
-              sparks.burst(s.px, 1.0, s.pz, 0xef4444, 10);
-              sfx.hurt();
-            }
-            s.bolts.splice(i, 1);
-            continue;
-          }
-          if (b.life <= 0 || Math.hypot(b.x, b.z) > ARENA_R + 2) s.bolts.splice(i, 1);
-        }
-
-        if (s.hp <= 0) {
-          if (isTut) {
-            s.hp = s.maxHp;
-            s.invuln = 1.0;
-            s.alert = 'โหมดฝึก: ฟื้นพลังเต็มอัตโนมัติ!';
-          } else {
-            s.status = 'LOST';
-            setStatus('LOST');
-            stopBgm();
           }
         }
       }
@@ -996,7 +1134,7 @@ export function Stage10Apex3D({
       renderFrame(camera);
 
       hudAccum += dt;
-      if (hudAccum >= 0.08) {
+      if (hudAccum >= (s.finalClash.active ? 0.025 : 0.08)) {
         hudAccum = 0;
         const p = s.bossHp <= BOSS_HP_MAX * 0.35 ? 3 : s.bossHp <= BOSS_HP_MAX * 0.7 ? 2 : 1;
         setHud({
@@ -1006,7 +1144,12 @@ export function Stage10Apex3D({
           charge: Math.floor(s.charge),
           stagger: Math.round(s.stagger),
           phase: p,
+          shielded: s.shielded,
           alert: s.alert,
+          finalClashActive: s.finalClash.active,
+          clashCursor: s.finalClash.cursor,
+          clashMin: s.finalClash.winMin,
+          clashMax: s.finalClash.winMax,
         });
       }
 
@@ -1041,10 +1184,10 @@ export function Stage10Apex3D({
   }, []);
 
   return (
-    <section aria-labelledby="stage10-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage10-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-emerald-400">ด่านที่ 10 จาก 10</span>
+          <span className="text-emerald-400">ด่านที่ {stageNumber} จาก 10</span>
           {isSolved && (
             <>
               <span aria-hidden="true">·</span>
@@ -1052,17 +1195,27 @@ export function Stage10Apex3D({
             </>
           )}
         </div>
-        <h1 id="stage10-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
-          ด่านที่ 10 · Sovereign Apex
+        <h1
+          id="stage10-title"
+          className="text-lg font-bold tracking-tight text-white sm:text-3xl"
+          style={{ textWrap: 'balance' }}
+        >
+          ด่านที่ {stageNumber} · Sovereign Apex
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          ด่านสุดท้าย: ปัดป้องท่าสีส้ม กด <span className="font-semibold text-red-300">Dash หลบท่าพุ่งสีแดง</span> กระโดดข้ามเลเซอร์กวาด หลบวง Meteor 3 จุด และใช้ <span className="font-semibold text-orange-300">Burst (U)</span> พังโล่บอสทั้ง 3 เฟส
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          Parry ส้ม · Dash แดง · กด Burst พังโล่ และปิดฉาก Final Clash!
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          ด่านสุดท้าย 3 เฟส: ปัดป้องท่าส้ม{' '}
+          <span className="font-semibold text-red-300">Dash หลบท่าแดง &amp; Meteor</span> กด{' '}
+          <span className="font-semibold text-orange-300">Burst (U)</span> พังโล่อมตะ และปิดฉากด้วย{' '}
+          <span className="font-semibold text-amber-300">Final Clash Limit Break!</span>
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={10}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
           tipText="เข้าโหมด Tutorial เพื่อฝึก Parry ท่าส้ม Dash หลบท่าแดง และกด Burst (U) พังโล่"
@@ -1073,21 +1226,14 @@ export function Stage10Apex3D({
           ]}
         />
 
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] p-3 font-mono text-xs sm:grid-cols-6">
-          <div className="tabular-nums text-emerald-300">HP: {hud.hp}/{hud.maxHp}</div>
-          <div className="tabular-nums text-red-400">APEX: {hud.bossHp}/{BOSS_HP_MAX}</div>
-          <div className="tabular-nums text-sky-300">BURST: {hud.charge}/200</div>
-          <div className="tabular-nums text-amber-300">STAGGER: {hud.stagger}%</div>
-          <div className="text-purple-300">PHASE {hud.phase}/3</div>
-          <div className="col-span-2 truncate text-orange-300 sm:col-span-1">{hud.alert}</div>
-        </div>
-
         <div
-          className="relative h-[340px] sm:h-[430px] w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#06090F] touch-none select-none"
+          className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#06090F] touch-none select-none"
           onPointerDown={(e) => {
-            if (status !== 'PLAYING') return;
+            if (status !== 'PLAYING' || hud.finalClashActive) return;
             dragPtrRef.current = { id: e.pointerId, lastX: e.clientX };
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {}
           }}
           onPointerMove={(e) => {
             if (dragPtrRef.current?.id !== e.pointerId) return;
@@ -1102,14 +1248,75 @@ export function Stage10Apex3D({
             if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
           }}
         >
-          <div ref={mountRef} className="h-full w-full pointer-events-none" />
-          <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
-            ลากจอเพื่อหมุนกล้อง · Q/E
+          <ArcadeHud
+            playerLabel="STRIKER HP"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText={`BURST ${hud.charge}/200`}
+            playerSubRatio={Math.min(1, hud.charge / 100)}
+            playerSubFillClass={hud.charge >= 100 ? 'bg-orange-400' : 'bg-sky-400'}
+            bossLabel={`SOVEREIGN APEX (P${hud.phase}/3)`}
+            bossHp={hud.bossHp}
+            bossMaxHp={BOSS_HP_MAX}
+            bossFillClass={hud.finalClashActive ? 'bg-amber-400' : hud.shielded ? 'bg-sky-400' : 'bg-purple-500'}
+            bossSubText={hud.shielded ? 'SHIELDED (0 DMG · USE BURST)' : `STAGGER ${hud.stagger}%`}
+            bossSubRatio={hud.stagger / 100}
+            bossSubFillClass="bg-amber-400"
+            centerBadgeText={hud.finalClashActive ? 'FINAL CLASH · 1 HP!' : hud.alert}
+            centerBadgeTone={hud.finalClashActive ? 'amber' : hud.shielded ? 'cyan' : 'purple'}
+          />
+
+          <div className="relative h-[38dvh] min-h-[230px] max-h-[340px] sm:h-[430px] sm:max-h-none w-full">
+            <div ref={mountRef} className="h-full w-full pointer-events-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay
+              active={status === 'PLAYING'}
+              subtitle="SOVEREIGN APEX · 3 PHASES & FINAL CLASH"
+            />
+            <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
+              ลากจอหมุนกล้อง · Q/E
+            </div>
+
+            {status === 'PLAYING' && hud.finalClashActive && (
+              <div className="absolute inset-x-0 bottom-2 z-20 flex flex-col items-center gap-2 px-2 sm:bottom-4 sm:gap-3 sm:px-4">
+                <div className="limit-break-glow w-full max-w-md rounded-xl border border-amber-400/80 bg-zinc-950/92 p-2.5 sm:p-3.5 text-center shadow-xl">
+                  <div className="mb-2 font-mono text-xs font-extrabold tracking-widest text-amber-300">
+                    FINAL CLASH · กด LIMIT BREAK ให้ตรงแถบสีทอง!
+                  </div>
+                  <div className="relative h-6 w-full overflow-hidden rounded-md border border-zinc-700 bg-zinc-900">
+                    <div
+                      className="absolute inset-y-0 bg-amber-400/75"
+                      style={{
+                        left: `${hud.clashMin * 100}%`,
+                        width: `${(hud.clashMax - hud.clashMin) * 100}%`,
+                      }}
+                    />
+                    <div
+                      className="absolute inset-y-0 w-1.5 -ml-0.5 bg-white shadow-[0_0_8px_#fff]"
+                      style={{ left: `${hud.clashCursor * 100}%` }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={triggerFinalClashStrike}
+                    className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-2 font-mono text-sm font-black text-zinc-950 hover:bg-amber-300 active:scale-[0.99] cursor-pointer"
+                  >
+                    <Flame className="h-4 w-4" />
+                    <span>LIMIT BREAK! (กด J / แตะปุ่มนี้)</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
+
           {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#06090F]/90 p-6 text-center">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#06090F]/90 p-6 text-center">
               <p className="text-lg font-bold text-white">
-                {status === 'WON' ? 'โค่น Sovereign Apex สำเร็จแล้ว!' : status === 'LOST' ? 'พลังชีวิตหมด ลองท้าชิงใหม่อีกครั้ง' : 'ศึกสุดท้าย 3 เฟส'}
+                {status === 'WON'
+                  ? 'โค่น Sovereign Apex ด้วย Limit Break สำเร็จแล้ว!'
+                  : status === 'LOST'
+                    ? 'พลังชีวิตหมด ลองท้าชิงใหม่อีกครั้ง'
+                    : 'ศึกสุดท้าย 3 เฟส'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -1118,7 +1325,7 @@ export function Stage10Apex3D({
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
                 >
                   {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                  <span>{status === 'READY' ? 'เริ่มด่าน 10' : 'เล่นอีกครั้ง'}</span>
+                  <span>{status === 'READY' ? `เริ่มด่าน ${stageNumber}` : 'เล่นอีกครั้ง'}</span>
                 </button>
                 <button
                   type="button"
@@ -1133,87 +1340,88 @@ export function Stage10Apex3D({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-3.5 sm:px-6">
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-2 sm:px-6 sm:py-4">
           <AnalogJoystick
             mode="2d"
             label="เดินรอบทิศ (WASD)"
             accent="amber"
-            onChange={(v) => { joyRef.current = v; }}
+            onChange={(v) => {
+              joyRef.current = v;
+            }}
           />
 
-          <div className="flex flex-1 min-w-[220px] flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setAutoCam((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-mono cursor-pointer ${
-                  autoCam
-                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
-                    : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
-              </button>
-              <div className="flex gap-1.5">
+          <ActionCluster
+            topSlot={
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAutoCam((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                    autoCam
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                  }`}
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
+                </button>
                 <TouchActionButton
-                  onHoldChange={(h) => { keysRef.current['KeyQ'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  onHoldChange={(h) => {
+                    keysRef.current['KeyQ'] = h;
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   ↺ Q
                 </TouchActionButton>
                 <TouchActionButton
-                  onHoldChange={(h) => { keysRef.current['KeyE'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  onHoldChange={(h) => {
+                    keysRef.current['KeyE'] = h;
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   E ↻
                 </TouchActionButton>
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <TouchActionButton
-                onPress={triggerJump}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-300 active:bg-amber-500/30 cursor-pointer"
-              >
-                <ArrowUp className="h-4 w-4" />
-                <span>กระโดด (Space)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerDash}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border border-sky-500/50 bg-sky-500/15 text-xs font-semibold text-sky-300 active:bg-sky-500/30 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Dash (Shift)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onHoldChange={(h) => setGuard(h)}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border border-zinc-600 bg-zinc-800 text-xs font-semibold text-zinc-100 active:bg-zinc-700 cursor-pointer"
-              >
-                <Shield className="h-4 w-4" />
-                <span>Guard/Parry (K)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerAttack}
-                className="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl bg-emerald-500 text-xs font-bold text-zinc-950 active:bg-emerald-400 cursor-pointer"
-              >
-                <Sword className="h-4 w-4" />
-                <span>โจมตี (J)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                disabled={hud.charge < 100}
-                onPress={triggerBurst}
-                className={`col-span-2 inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold ${
-                  hud.charge >= 100
-                    ? 'border-orange-400 bg-orange-500/25 text-orange-200 shadow-[0_0_16px_rgba(249,115,22,0.3)] cursor-pointer'
-                    : 'border-zinc-800 bg-zinc-900/50 text-zinc-600 cursor-not-allowed'
-                }`}
-              >
-                <Flame className="h-4 w-4" />
-                <span>Burst พังโล่ (U · ใช้ 100 เกจ)</span>
-              </TouchActionButton>
-            </div>
-          </div>
+            }
+            primary={{
+              label: hud.finalClashActive ? 'LIMIT BREAK' : 'โจมตี',
+              keyHint: '(J)',
+              icon: hud.finalClashActive ? <Flame className="h-4 w-4 shrink-0" /> : <Sword className="h-4 w-4 shrink-0" />,
+              onPress: triggerAttack,
+              tone: hud.finalClashActive ? 'amber' : 'emerald',
+              activeGlow: hud.finalClashActive,
+            }}
+            topRight={{
+              label: 'Parry',
+              keyHint: '(K)',
+              icon: <Shield className="h-3.5 w-3.5 shrink-0" />,
+              onHoldChange: (h) => setGuard(h, true),
+              tone: 'amber',
+            }}
+            midLeft={{
+              label: 'กระโดด',
+              keyHint: '(Space)',
+              icon: <ArrowUp className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerJump,
+              tone: 'zinc',
+            }}
+            bottomLeft={{
+              label: 'Dash',
+              keyHint: '(Shift)',
+              icon: <Zap className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerDash,
+              tone: 'sky',
+            }}
+            extra={{
+              label: 'Burst',
+              keyHint: '(U)',
+              icon: <Flame className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerBurst,
+              disabled: hud.charge < 100,
+              tone: 'amber',
+              activeGlow: hud.charge >= 100,
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -1221,7 +1429,10 @@ export function Stage10Apex3D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm

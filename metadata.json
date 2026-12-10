@@ -1,6 +1,6 @@
 {
-  "name": "OSK Outside Game — ของขวัญปีใหม่ ม.6",
-  "description": "เกมไขปริศนา 8 ด่านแนว Game Outside Game ทั้ง 2D และ 3D พร้อมระบบเข้ารหัส SHA-256 และ AES-256",
+  "name": "Take Your Gift — 10-Stage Arcade",
+  "description": "เกมแอ็กชัน-พัซเซิล 10 ด่านทั้ง 2D และ 3D พร้อมระบบเข้ารหัส SHA-256 และ AES-256",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

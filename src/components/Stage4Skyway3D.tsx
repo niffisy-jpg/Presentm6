@@ -18,8 +18,9 @@ import {
   createTelegraphBeacon,
   disposeSceneObjects,
 } from '../utils/threeSetup';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -30,13 +31,14 @@ interface StageProps {
   priorAnswers: string[];
   isSolved: boolean;
   savedAnswer?: string;
+  onAssistUsed?: (tier: AssistTier) => void;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
 }
 
 const TARGET_PODS = 4;
 const POD_MAX_HP = 4;
-const CORE_HP = 22;
+const CORE_HP = 14;
 
 const ASSIST_TIERS: [
   DifficultyTierSpec,
@@ -45,11 +47,11 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เสริมตัวถัง', effectSummary: 'เพิ่มเกราะเครื่องบินจาก 4 เป็น 7 หน่วย', hint: 'กดค้างปุ่มยิงหรือเปิด Auto-Fire ไว้ แล้วเน้นใช้ Joystick หรือลากนิ้วบนจอหลบสิ่งกีดขวาง' },
-  { level: 2, title: 'ตัวช่วย 2 · บินช้าลง', effectSummary: 'ลดความเร็วกำแพงเลเซอร์และลูกไฟลง 30%', hint: 'ถ้าเห็นกำแพงเลเซอร์ปิดด้านล่าง ให้บินขึ้นเพดานบน (W / ▲) เพื่อข้าม' },
-  { level: 3, title: 'ตัวช่วย 3 · ยิงรัวขึ้น', effectSummary: 'ลดคูลดาวน์ปืนเลเซอร์และขยายระยะชนเป้า', hint: 'เสาพลังงานสีส้มแต่ละจุดต้องยิงซ้ำ 4 นัดให้พังครบ 4 จุดก่อน แกนสีเขียวจึงจะเปิด' },
+  { level: 1, title: 'ตัวช่วย 1 · เฉลยจุดอ่อน + เพิ่มเกราะ', effectSummary: 'เพิ่มเกราะเครื่องบินจาก 4 เป็น 7 หน่วย', hint: 'เสาส้ม 4 จุดจะสลับเปิด-ปิดโล่ทีละ 2 จุด (เสาที่มีโล่ยิงเข้า 0 DMG)! กด Roll (Shift) จะได้บัฟกระสุนทอง Overcharge แรง 2 เท่า นาน 3 วิ พังครบ 4 เสาจึงเปิดแกนกลาง (14 HP)' },
+  { level: 2, title: 'ตัวช่วย 2 · บินช้าลง', effectSummary: 'ลดความเร็วกำแพงเลเซอร์และลูกไฟลง 30%', hint: 'สังเกตวงโล่สีฟ้าที่ครอบเสาทั้ง 2 จุด แล้วเล็งยิงเฉพาะเสาส้มที่กำลังเปิดโล่' },
+  { level: 3, title: 'ตัวช่วย 3 · ยิงรัวขึ้น', effectSummary: 'ลดคูลดาวน์ปืนเลเซอร์และขยายระยะชนเป้า', hint: 'กด Roll (Shift / K) ทุกครั้งก่อนเร่งดาเมจใส่เสาหรือแกนกลางเพื่อคูณ 2 ดาเมจ' },
   { level: 4, title: 'ตัวช่วย 4 · หลบอมตะนาน', effectSummary: 'กด Roll Dash เพื่อผ่านกำแพงเลเซอร์ได้ชั่วคราว', hint: 'ขยับซ้าย-ขวาให้อยู่แนวเดียวกับแกนที่ต้องการยิงแล้วยิงชุดต่อเนื่อง' },
-  { level: 5, title: 'ตัวช่วย 5 · ปืนคู่ + ฟื้นเกราะ', effectSummary: 'ยิงเลเซอร์คู่และฟื้นเกราะ 1 หน่วยทุก 7 วินาที', hint: 'ช่วงท้ายขบวนยานจะส่ายซ้าย-ขวาและปล่อยลูกไฟเล็งเป้า ให้ขยับวนเป็นเลขแปด' },
+  { level: 5, title: 'ตัวช่วย 5 · ทะลุโล่ 35% + ปืนคู่', effectSummary: 'ยิงทะลุโล่ได้ 35% + ยิงเลเซอร์คู่และฟื้นเกราะ', hint: 'ช่วงท้ายขบวนยานจะส่ายซ้าย-ขวาและปล่อยลูกไฟเล็งเป้า ให้ขยับวนเป็นเลขแปด' },
 ];
 
 export function Stage4Skyway3D({
@@ -59,6 +61,7 @@ export function Stage4Skyway3D({
   priorAnswers,
   isSolved,
   savedAnswer,
+  onAssistUsed,
   onSolved,
   onGoNext,
 }: StageProps) {
@@ -77,7 +80,7 @@ export function Stage4Skyway3D({
   const [drills, setDrills] = useState({ destroyPod: false, useRoll: false, dodgeGate: false });
 
   const [status, setStatus] = useState<'READY' | 'PLAYING' | 'LOST' | 'WON'>(isSolved ? 'WON' : 'READY');
-  const [hud, setHud] = useState({ hp: 4, maxHp: 4, podsLeft: TARGET_PODS, coreHp: CORE_HP });
+  const [hud, setHud] = useState({ hp: 4, maxHp: 4, podsLeft: TARGET_PODS, coreHp: CORE_HP, overcharge: 0, tip: 'เล็งเสาที่เปิดโล่ · กด Roll รับ 2x DMG' });
 
   const keysRef = useRef<Record<string, boolean>>({});
   const steerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -95,15 +98,19 @@ export function Stage4Skyway3D({
     invuln: 0,
     rollTimer: 0,
     rollCd: 0,
+    overchargeTimer: 0,
     fireCd: 0,
     regenTimer: 0,
     pods: [POD_MAX_HP, POD_MAX_HP, POD_MAX_HP, POD_MAX_HP],
+    podShieldPhase: 0 as 0 | 1,
+    podShieldTimer: 3.5,
     coreHp: CORE_HP,
-    shots: [] as Array<{ x: number; y: number; z: number }>,
+    shots: [] as Array<{ x: number; y: number; z: number; overcharged: boolean }>,
     hazards: [] as Array<{ x: number; y: number; z: number; vx: number; vy: number; w: number; h: number; kind: 'GATE' | 'MINE' | 'ORB' }>,
     spawnTimer: 1.0,
     orbTimer: 2.0,
     orbWarn: 0,
+    tip: 'เล็งเสาที่เปิดโล่ · กด Roll รับ 2x DMG',
     pendingSparks: [] as Array<{ x: number; y: number; z: number; color: number; count: number }>,
     pendingShockwaves: [] as Array<{ x: number; y: number; z: number; color: number; maxScale?: number }>,
   });
@@ -118,6 +125,7 @@ export function Stage4Skyway3D({
     }
     const maxHp = assistRef.current >= 1 ? 7 : 4;
     const s = simRef.current;
+    fireHeldRef.current = false;
     s.status = 'PLAYING';
     s.jx = 0;
     s.jy = 1.5;
@@ -128,21 +136,25 @@ export function Stage4Skyway3D({
     s.invuln = 0;
     s.rollTimer = 0;
     s.rollCd = 0;
+    s.overchargeTimer = 0;
     s.fireCd = 0;
     s.regenTimer = 0;
     s.pods = [POD_MAX_HP, POD_MAX_HP, POD_MAX_HP, POD_MAX_HP];
+    s.podShieldPhase = 0;
+    s.podShieldTimer = 3.5;
     s.coreHp = CORE_HP;
     s.shots = [];
     s.hazards = [];
     s.spawnTimer = tutMode ? 1.2 : 0.9;
     s.orbTimer = 1.8;
     s.orbWarn = 0;
+    s.tip = 'เล็งเสาที่เปิดโล่ · กด Roll รับ 2x DMG';
     s.pendingSparks = [];
     s.pendingShockwaves = [];
     setStatus('PLAYING');
-    setHud({ hp: maxHp, maxHp, podsLeft: TARGET_PODS, coreHp: CORE_HP });
-    startBgm(4);
-  }, []);
+    setHud({ hp: maxHp, maxHp, podsLeft: TARGET_PODS, coreHp: CORE_HP, overcharge: 0, tip: s.tip });
+    startBgm(stageNumber);
+  }, [stageNumber]);
 
   const handleToggleTutorial = useCallback(() => {
     const nextTut = !tutorialRef.current;
@@ -152,11 +164,12 @@ export function Stage4Skyway3D({
   const triggerFire = useCallback(() => {
     const s = simRef.current;
     if (s.status !== 'PLAYING' || s.fireCd > 0) return;
+    const overcharged = s.overchargeTimer > 0;
     s.fireCd = assistRef.current >= 3 ? 0.13 : 0.2;
     if (assistRef.current >= 5) {
-      s.shots.push({ x: s.jx - 0.55, y: s.jy, z: 2.2 }, { x: s.jx + 0.55, y: s.jy, z: 2.2 });
+      s.shots.push({ x: s.jx - 0.55, y: s.jy, z: 2.2, overcharged }, { x: s.jx + 0.55, y: s.jy, z: 2.2, overcharged });
     } else {
-      s.shots.push({ x: s.jx, y: s.jy, z: 2.2 });
+      s.shots.push({ x: s.jx, y: s.jy, z: 2.2, overcharged });
     }
     sfx.shoot();
   }, []);
@@ -166,8 +179,10 @@ export function Stage4Skyway3D({
     if (s.status !== 'PLAYING' || s.rollCd > 0) return;
     s.rollTimer = 0.42;
     s.rollCd = 0.95;
+    s.overchargeTimer = 3.0;
     s.invuln = Math.max(s.invuln, assistRef.current >= 4 ? 0.68 : 0.45);
-    s.pendingShockwaves.push({ x: s.jx, y: 0.2, z: 3.0, color: 0x38bdf8, maxScale: 2.2 });
+    s.tip = 'OVERCHARGE! กระสุนทองแรง 2 เท่า (3 วิ)!';
+    s.pendingShockwaves.push({ x: s.jx, y: 0.2, z: 3.0, color: 0xfacc15, maxScale: 2.4 });
     if (tutorialRef.current) {
       setDrills((d) => (d.useRoll ? d : { ...d, useRoll: true }));
     }
@@ -312,11 +327,22 @@ export function Stage4Skyway3D({
       [2.0, 3.2],
       [4.4, 1.5],
     ];
+    const podShieldMeshes: THREE.Mesh[] = [];
+    const podShieldMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.72,
+    });
     const podMeshes = podPositions.map(([px, py]) => {
       const mat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.05 });
       const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), mat);
       m.position.set(px, py - 1.4, 1.3);
       convoy.add(m);
+      const sm = new THREE.Mesh(new THREE.IcosahedronGeometry(1.06, 1), podShieldMat);
+      sm.position.set(px, py - 1.4, 1.3);
+      convoy.add(sm);
+      podShieldMeshes.push(sm);
       return m;
     });
 
@@ -344,9 +370,8 @@ export function Stage4Skyway3D({
     scene.add(convoy);
 
     const shotGeo = new THREE.BoxGeometry(0.2, 0.2, 1.25);
-    const shotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const shotMeshes = Array.from({ length: 24 }, () => {
-      const m = new THREE.Mesh(shotGeo, shotMat);
+      const m = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
       m.visible = false;
       scene.add(m);
       return m;
@@ -406,7 +431,14 @@ export function Stage4Skyway3D({
         if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
         if (s.rollTimer > 0) s.rollTimer = Math.max(0, s.rollTimer - dt);
         if (s.rollCd > 0) s.rollCd = Math.max(0, s.rollCd - dt);
+        if (s.overchargeTimer > 0) s.overchargeTimer = Math.max(0, s.overchargeTimer - dt);
         if (s.fireCd > 0) s.fireCd = Math.max(0, s.fireCd - dt);
+
+        s.podShieldTimer -= dt;
+        if (s.podShieldTimer <= 0) {
+          s.podShieldPhase = s.podShieldPhase === 0 ? 1 : 0;
+          s.podShieldTimer = 3.5;
+        }
 
         if ((autoFireRef.current || fireHeldRef.current) && s.fireCd <= 0) {
           triggerFire();
@@ -505,22 +537,38 @@ export function Stage4Skyway3D({
         for (let i = s.shots.length - 1; i >= 0; i--) {
           const sh = s.shots[i];
           sh.z -= 40 * dt;
+          const mult = sh.overcharged ? 2 : 1;
           let removed = false;
           for (let p = 0; p < 4; p++) {
             if (s.pods[p] > 0) {
               const px = podPositions[p][0] + s.convoyX;
               const py = podPositions[p][1];
               if (sh.z <= -19.8 && Math.abs(sh.x - px) < hitRadius && Math.abs(sh.y - py) < hitRadius) {
-                s.pods[p] -= 1;
-                s.pendingSparks.push({ x: px, y: py, z: -20.5, color: 0xf97316, count: s.pods[p] === 0 ? 16 : 6 });
-                if (s.pods[p] === 0) {
-                  sfx.breakStun();
-                  shockwaves.spawn(px, 0.15, -20.5, 0xf97316, 4.2);
-                  if (isTut) {
-                    setDrills((d) => (d.destroyPod ? d : { ...d, destroyPod: true }));
-                  }
+                const isShielded = (p % 2) === s.podShieldPhase;
+                if (isShielded && tier < 5) {
+                  s.pendingSparks.push({ x: px, y: py, z: -20.5, color: 0x38bdf8, count: 5 });
+                  s.tip = 'เสานั้นกางโล่อยู่ (0 DMG)! ยิงเสาที่ไม่มีโล่';
+                  sfx.parry();
                 } else {
-                  sfx.hit();
+                  const rawDmg = (isShielded ? 0.35 : 1) * mult;
+                  s.pods[p] = Math.max(0, s.pods[p] - rawDmg);
+                  s.pendingSparks.push({
+                    x: px,
+                    y: py,
+                    z: -20.5,
+                    color: sh.overcharged ? 0xfacc15 : 0xf97316,
+                    count: s.pods[p] <= 0 ? 16 : 6,
+                  });
+                  if (s.pods[p] <= 0) {
+                    s.pods[p] = 0;
+                    sfx.breakStun();
+                    shockwaves.spawn(px, 0.15, -20.5, 0xf97316, 4.2);
+                    if (isTut) {
+                      setDrills((d) => (d.destroyPod ? d : { ...d, destroyPod: true }));
+                    }
+                  } else {
+                    sfx.hit();
+                  }
                 }
                 s.shots.splice(i, 1);
                 removed = true;
@@ -531,8 +579,9 @@ export function Stage4Skyway3D({
           if (removed) continue;
 
           if (podsRemaining === 0 && sh.z <= -19.4 && Math.hypot(sh.x - s.convoyX, sh.y - 2.25) < 1.38) {
-            s.coreHp = Math.max(0, s.coreHp - 1);
-            s.pendingSparks.push({ x: s.convoyX, y: 2.25, z: -20.2, color: 0x34d399, count: 10 });
+            const coreDmg = 1 * mult;
+            s.coreHp = Math.max(0, s.coreHp - coreDmg);
+            s.pendingSparks.push({ x: s.convoyX, y: 2.25, z: -20.2, color: sh.overcharged ? 0xfacc15 : 0x34d399, count: 10 });
             sfx.hit();
             s.shots.splice(i, 1);
             if (s.coreHp <= 0) {
@@ -543,6 +592,7 @@ export function Stage4Skyway3D({
                 sfx.win();
               } else {
                 s.status = 'WON';
+                fireHeldRef.current = false;
                 setStatus('WON');
                 stopBgm();
                 sfx.win();
@@ -559,6 +609,7 @@ export function Stage4Skyway3D({
             s.invuln = 1.1;
           } else {
             s.status = 'LOST';
+            fireHeldRef.current = false;
             setStatus('LOST');
             stopBgm();
           }
@@ -578,11 +629,17 @@ export function Stage4Skyway3D({
       const podsLeft = s.pods.filter((p) => p > 0).length;
       podMeshes.forEach((m, idx) => {
         const php = s.pods[idx];
+        const isShielded = (idx % 2) === s.podShieldPhase;
         m.visible = php > 0;
+        podShieldMeshes[idx].visible = php > 0 && isShielded;
         if (php > 0) {
           const sc = 0.68 + (php / POD_MAX_HP) * 0.42;
           m.scale.set(sc, sc, sc);
           m.rotation.y += 2.6 * dt;
+          podShieldMeshes[idx].rotation.y -= 1.8 * dt;
+          const mMat = m.material as THREE.MeshStandardMaterial;
+          mMat.emissive.setHex(isShielded ? 0x334155 : 0xea580c);
+          mMat.emissiveIntensity = isShielded ? 0.3 : 1.25;
         }
       });
       coreShieldRing.visible = podsLeft > 0;
@@ -596,6 +653,7 @@ export function Stage4Skyway3D({
         if (sh) {
           m.visible = true;
           m.position.set(sh.x, sh.y, sh.z);
+          (m.material as THREE.MeshBasicMaterial).color.setHex(sh.overcharged ? 0xfacc15 : 0x38bdf8);
         } else {
           m.visible = false;
         }
@@ -623,7 +681,14 @@ export function Stage4Skyway3D({
       hudAccum += dt;
       if (hudAccum >= 0.08) {
         hudAccum = 0;
-        setHud({ hp: s.hp, maxHp: s.maxHp, podsLeft, coreHp: s.coreHp });
+        setHud({
+          hp: s.hp,
+          maxHp: s.maxHp,
+          podsLeft,
+          coreHp: Math.ceil(s.coreHp),
+          overcharge: s.overchargeTimer,
+          tip: s.tip,
+        });
       }
 
       if (isSoftwareGl) {
@@ -656,11 +721,14 @@ export function Stage4Skyway3D({
     };
   }, [triggerFire]);
 
+  const totalConvoyHp = hud.podsLeft > 0 ? hud.podsLeft * POD_MAX_HP + CORE_HP : hud.coreHp;
+  const maxConvoyHp = TARGET_PODS * POD_MAX_HP + CORE_HP;
+
   return (
-    <section aria-labelledby="stage4-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage-skyway-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-emerald-400">ด่านที่ 4 จาก 10</span>
+          <span className="text-emerald-400">ด่านที่ {stageNumber} จาก 10</span>
           {isSolved && (
             <>
               <span aria-hidden="true">·</span>
@@ -668,88 +736,103 @@ export function Stage4Skyway3D({
             </>
           )}
         </div>
-        <h1 id="stage4-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
-          ด่านที่ 4 · Skyway Interceptor
+        <h1 id="stage-skyway-title" className="text-lg font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
+          ด่านที่ {stageNumber} · Skyway Interceptor
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          ลากนิ้วบนจอหรือใช้ Joystick บินหลบสิ่งกีดขวาง ยิงทำลาย <span className="font-semibold text-orange-300">เสาพลังงานสีส้มทั้ง 4 จุด</span> (จุดละ 4 นัด) แล้วปิดด้วยแกนกลางสีเขียว
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          ยิงเสาส้มที่ปิดโล่อยู่ · กด Roll รับ 2x DMG แล้วทำลายแกนกลาง
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          เสาส้ม 4 จุดจะ <span className="font-semibold text-cyan-300">สลับกางโล่ทีละ 2 จุด</span> (เสาที่ปิดโล่ยิงเข้า 0 DMG) กด <span className="font-semibold text-amber-300">Roll (Shift)</span> เพื่อรับกระสุนทอง Overcharge 2x DMG นาน 3 วิ ทำลายครบ 4 เสาจึงเปิดแกนกลาง (14 HP)
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={4}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
-          tipText="เข้าโหมด Tutorial เพื่อฝึกบินขึ้นลงหลบแนวเลเซอร์และยิงเสาสีส้ม"
+          tipText="เข้าโหมด Tutorial เพื่อฝึกบินหลบเลเซอร์ ยิงเสาที่เปิดโล่ และกด Roll รับ Overcharge 2x"
           drills={[
             { label: 'ยิงเสาพลังงานส้มพัง 1 จุด', done: drills.destroyPod },
-            { label: 'กด Roll (Shift) หลบภัย', done: drills.useRoll },
+            { label: 'กด Roll (Shift) รับ 2x DMG', done: drills.useRoll },
             { label: 'ขยับหลบแนวเลเซอร์พ้น', done: drills.dodgeGate },
           ]}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] px-4 py-2.5 font-mono text-xs">
-          <span className="tabular-nums text-emerald-300">ARMOR: {hud.hp}/{hud.maxHp}</span>
-          <span className="tabular-nums text-orange-300">PODS เหลือ: {hud.podsLeft}/{TARGET_PODS}</span>
-          <span className="tabular-nums text-sky-300">CORE HP: {hud.coreHp}/{CORE_HP}</span>
-        </div>
+        <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#060B14]">
+          <ArcadeHud
+            playerLabel="INTERCEPTOR"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText={hud.overcharge > 0 ? `OVERCHARGE 2x · ${hud.overcharge.toFixed(1)}s` : hud.tip}
+            bossLabel={hud.podsLeft > 0 ? `CONVOY PODS (${hud.podsLeft} เสา)` : 'CONVOY CORE'}
+            bossHp={totalConvoyHp}
+            bossMaxHp={maxConvoyHp}
+            bossFillClass={hud.podsLeft > 0 ? 'bg-orange-500' : 'bg-emerald-400'}
+            bossSubText={hud.podsLeft > 0 ? `CORE LOCKED (${CORE_HP} HP)` : `CORE HP ${hud.coreHp}/${CORE_HP}`}
+            centerBadgeText={hud.overcharge > 0 ? 'OVERCHARGE 2x' : `${hud.podsLeft} PODS LEFT`}
+            centerBadgeTone={hud.overcharge > 0 ? 'amber' : 'cyan'}
+          />
 
-        <div
-          className="relative h-[330px] sm:h-[420px] w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#060B14] touch-none select-none"
-          onPointerDown={(e) => {
-            if (status !== 'PLAYING') return;
-            dragPtrRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-          }}
-          onPointerMove={(e) => {
-            if (dragPtrRef.current?.id !== e.pointerId) return;
-            const dx = e.clientX - dragPtrRef.current.x;
-            const dy = e.clientY - dragPtrRef.current.y;
-            dragPtrRef.current.x = e.clientX;
-            dragPtrRef.current.y = e.clientY;
-            simRef.current.jx = THREE.MathUtils.clamp(simRef.current.jx + dx * 0.032, -5.0, 5.0);
-            simRef.current.jy = THREE.MathUtils.clamp(simRef.current.jy - dy * 0.024, 0.7, 3.8);
-          }}
-          onPointerUp={(e) => {
-            if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
-          }}
-          onPointerCancel={(e) => {
-            if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
-          }}
-        >
-          <div ref={mountRef} className="h-full w-full pointer-events-none" />
-          <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
-            ลากนิ้วบนจอเพื่อบังคับยานได้โดยตรง
-          </div>
-          {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#060B14]/90 p-6 text-center">
-              <p className="text-lg font-bold text-white">
-                {status === 'WON' ? 'ทำลายขบวน Sky-Convoy สำเร็จ!' : status === 'LOST' ? 'ยานเสียหายหนัก ลองบินใหม่' : 'สกัดกั้นขบวน Skyway 3D'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => startGame(false)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                >
-                  {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                  <span>{status === 'READY' ? 'เริ่มด่าน 4' : 'เล่นอีกครั้ง'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startGame(true)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-sky-500/60 bg-sky-500/15 px-5 py-2.5 text-sm font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
-                >
-                  <BookOpen className="h-4 w-4" />
-                  <span>เข้าด่าน Tutorial</span>
-                </button>
-              </div>
+          <div
+            className="relative h-[38dvh] min-h-[230px] max-h-[340px] sm:h-[420px] sm:max-h-none w-full overflow-hidden touch-none select-none"
+            onPointerDown={(e) => {
+              if (status !== 'PLAYING') return;
+              dragPtrRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+              try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+            }}
+            onPointerMove={(e) => {
+              if (dragPtrRef.current?.id !== e.pointerId) return;
+              const dx = e.clientX - dragPtrRef.current.x;
+              const dy = e.clientY - dragPtrRef.current.y;
+              dragPtrRef.current.x = e.clientX;
+              dragPtrRef.current.y = e.clientY;
+              simRef.current.jx = THREE.MathUtils.clamp(simRef.current.jx + dx * 0.032, -5.0, 5.0);
+              simRef.current.jy = THREE.MathUtils.clamp(simRef.current.jy - dy * 0.024, 0.7, 3.8);
+            }}
+            onPointerUp={(e) => {
+              if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
+            }}
+            onPointerCancel={(e) => {
+              if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
+            }}
+          >
+            <div ref={mountRef} className="h-full w-full pointer-events-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay active={status === 'PLAYING'} subtitle="SKYWAY CONVOY · ROTATING POD SHIELDS" />
+            <div className="pointer-events-none absolute right-2.5 top-2.5 z-[6] rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
+              ลากนิ้วบนจอเพื่อบังคับยานได้โดยตรง
             </div>
-          )}
+            {status !== 'PLAYING' && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#060B14]/90 p-6 text-center">
+                <p className="text-lg font-bold text-white">
+                  {status === 'WON' ? 'ทำลายขบวน Sky-Convoy สำเร็จ!' : status === 'LOST' ? 'ยานเสียหายหนัก ลองบินใหม่' : 'สกัดกั้นขบวน Skyway 3D'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => startGame(false)}
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                  >
+                    {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+                    <span>{status === 'READY' ? `เริ่มด่าน ${stageNumber}` : 'เล่นอีกครั้ง'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startGame(true)}
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-sky-500/60 bg-sky-500/15 px-5 py-2.5 text-sm font-semibold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    <span>เข้าด่าน Tutorial</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-3.5 sm:px-6">
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-2 sm:px-6 sm:py-4">
           <AnalogJoystick
             mode="2d"
             label="บังคับยาน (WASD)"
@@ -759,40 +842,37 @@ export function Stage4Skyway3D({
             }}
           />
 
-          <div className="flex flex-1 min-w-[200px] flex-col gap-2.5">
-            <div className="flex items-center justify-between">
+          <ActionCluster
+            topSlot={
               <button
                 type="button"
                 onClick={() => setAutoFire((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-mono cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-mono cursor-pointer ${
                   autoFire
                     ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                     : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                 }`}
               >
-                <Flame className="h-3.5 w-3.5" />
+                <Flame className="h-3 w-3" />
                 <span>Auto-Fire: {autoFire ? 'ON' : 'OFF'}</span>
               </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <TouchActionButton
-                onPress={triggerRoll}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1.5 rounded-xl border border-sky-500/50 bg-sky-500/15 text-sm font-semibold text-sky-300 active:bg-sky-500/30 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Roll (Shift)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerFire}
-                onHoldChange={(h) => { fireHeldRef.current = h; }}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 text-sm font-bold text-zinc-950 active:bg-emerald-400 cursor-pointer"
-              >
-                <Crosshair className="h-4 w-4" />
-                <span>ยิงค้าง (Space)</span>
-              </TouchActionButton>
-            </div>
-          </div>
+            }
+            primary={{
+              label: 'ยิงค้าง',
+              keyHint: '(Space)',
+              icon: <Crosshair className="h-4 w-4 shrink-0" />,
+              onPress: triggerFire,
+              onHoldChange: (h) => { fireHeldRef.current = h; },
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'Roll',
+              keyHint: '(Shift)',
+              icon: <Zap className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerRoll,
+              tone: 'sky',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -800,7 +880,10 @@ export function Stage4Skyway3D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm
@@ -810,7 +893,7 @@ export function Stage4Skyway3D({
           revealedCode={revealedCode}
           isSolved={isSolved}
           savedAnswer={savedAnswer}
-          nextLabel="ไปด่านที่ 5"
+          nextLabel={`ไปด่านที่ ${stageNumber + 1}`}
           onSolved={onSolved}
           onGoNext={onGoNext}
         />

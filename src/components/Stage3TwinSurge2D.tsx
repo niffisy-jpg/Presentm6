@@ -17,8 +17,9 @@ import {
 } from '../utils/canvas2dVfx';
 import { decryptTextWithChain } from '../utils/crypto';
 import { sfx } from '../utils/sfx';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -29,13 +30,14 @@ interface StageProps {
   priorAnswers: string[];
   isSolved: boolean;
   savedAnswer?: string;
+  onAssistUsed?: (tier: AssistTier) => void;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
 }
 
 const W = 720;
 const H = 385;
-const BOSS_HP_MAX = 320;
+const BOSS_HP_MAX = 190;
 
 const ASSIST_TIERS: [
   DifficultyTierSpec,
@@ -44,15 +46,15 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เลือดเพิ่ม', effectSummary: 'เพิ่มพลังชีวิตเป็น 145', hint: 'เมื่อเกราะบอสเป็นสีส้ม (ARMOR) ให้สลับโหมดเป็น Breaker (Q) เพื่อฟันทำลายเกราะ' },
-  { level: 2, title: 'ตัวช่วย 2 · เกจขึ้นไว', effectSummary: 'เก็บเกจพลังงานเร็วขึ้น +50%', hint: 'เมื่อบอสกางม่านสีฟ้า (BARRIER) ให้เข้าใกล้แล้วกด Surge Nova (100 เกจ) เพื่อเจาะม่านทันที' },
-  { level: 3, title: 'ตัวช่วย 3 · ลดความแรงกระสุน', effectSummary: 'ลดความเสียหายกระสุนลง 30%', hint: 'โหมด Fast Blade เก็บเกจเร็วที่สุด เหมาะไว้ฟันเก็บเกจก่อนเปลี่ยนท่า' },
+  { level: 1, title: 'ตัวช่วย 1 · เฉลย 3 สี + เพิ่มเลือด', effectSummary: 'เพิ่มพลังชีวิตเป็น 145', hint: 'เกราะ 3 สี: ส้ม ARMOR (Fast Blade เข้า 0 DMG ต้องใช้ Breaker Q), ฟ้า BARRIER (ตีปกติเข้า 0 DMG ต้องใช้ Surge Nova 1), ม่วง REFLECT 2.5 วิ (ห้ามตีเด็ดขาด ไม่งั้นเข้า 0 DMG และบอสยิงสวนทันที!)' },
+  { level: 2, title: 'ตัวช่วย 2 · เกจขึ้นไว', effectSummary: 'เก็บเกจพลังงานเร็วขึ้น +50%', hint: 'ช่วงบอสเป็นสีม่วง REFLECT ให้หยุดตีแล้ว Dash หลบกระสุนรอ 2.5 วิจนเกราะเปลี่ยนสี' },
+  { level: 3, title: 'ตัวช่วย 3 · ลดความแรงกระสุน', effectSummary: 'ลดความเสียหายกระสุนลง 30%', hint: 'โหมด Fast Blade เก็บเกจเร็วที่สุด เหมาะไว้ฟันเก็บเกจช่วง OPEN หรือใส่เกราะที่ไม่สะท้อน' },
   { level: 4, title: 'ตัวช่วย 4 · บอสยิงช้าลง', effectSummary: 'ชะลอความเร็วกระสุนและเลเซอร์ลง 28%', hint: 'อย่าลืมใช้ Mend Pulse (100 เกจ) ฟื้นฟู HP เมื่อเลือดต่ำกว่าครึ่ง' },
-  { level: 5, title: 'ตัวช่วย 5 · เกจฟื้นอัตโนมัติ', effectSummary: 'เกจพลังงานเพิ่มอัตโนมัติต่อเนื่อง', hint: 'กด Dash หลบทะลุลูกกระสุนหมุนและลำแสงกวาดเพื่อเข้าประชิดได้ปลอดภัย' },
+  { level: 5, title: 'ตัวช่วย 5 · ทะลุเกราะ 35% + เกจฟื้น', effectSummary: 'ฟันทะลุเกราะส้ม/ฟ้าได้ 35% และเกจฟื้นอัตโนมัติ', hint: 'กด Dash หลบทะลุลูกกระสุนหมุนและลำแสงกวาดเพื่อเข้าประชิดได้ปลอดภัย' },
 ];
 
 type Stance = 'FAST' | 'BREAKER';
-type BossShield = 'ARMOR' | 'BARRIER' | 'OPEN';
+type BossShield = 'ARMOR' | 'BARRIER' | 'REFLECT' | 'OPEN';
 
 export function Stage3TwinSurge2D({
   stageNumber,
@@ -61,6 +63,7 @@ export function Stage3TwinSurge2D({
   priorAnswers,
   isSolved,
   savedAnswer,
+  onAssistUsed,
   onSolved,
   onGoNext,
 }: StageProps) {
@@ -106,8 +109,9 @@ export function Stage3TwinSurge2D({
     by: H / 2,
     bossHp: BOSS_HP_MAX,
     shield: 'ARMOR' as BossShield,
-    shieldHp: 75,
-    shieldTimer: 10,
+    shieldHp: 60,
+    shieldTimer: 9,
+    shieldIdx: 0,
     spinAngle: 0,
     shootCd: 0.9,
     aimedCd: 2.3,
@@ -163,8 +167,9 @@ export function Stage3TwinSurge2D({
     s.by = H / 2;
     s.bossHp = BOSS_HP_MAX;
     s.shield = 'ARMOR';
-    s.shieldHp = 75;
-    s.shieldTimer = 10;
+    s.shieldHp = 60;
+    s.shieldTimer = 9;
+    s.shieldIdx = 0;
     s.shootCd = 0.9;
     s.aimedCd = 2.4;
     s.aimWarn = 0;
@@ -175,8 +180,8 @@ export function Stage3TwinSurge2D({
     s.rings = [];
     s.popups = [];
     setStatus('PLAYING');
-    startBgm(3);
-  }, []);
+    startBgm(stageNumber);
+  }, [stageNumber]);
 
   const handleToggleTutorial = useCallback(() => {
     startGame(!tutorialRef.current);
@@ -206,23 +211,47 @@ export function Stage3TwinSurge2D({
     const dist = Math.hypot(s.px - s.bx, s.py - s.by);
     if (dist <= range) {
       const gain = (s.stance === 'FAST' ? 24 : 16) * (tier >= 2 || tutorialRef.current ? 1.5 : 1);
-      s.charge = Math.min(200, s.charge + gain);
+      if (s.shield !== 'REFLECT') {
+        s.charge = Math.min(200, s.charge + gain);
+      }
 
-      if (s.shield === 'ARMOR') {
+      if (s.shield === 'REFLECT') {
+        sfx.parry();
+        s.shake = 6;
+        pushRing(s.bx, s.by, '#C084FC', 90);
+        pushPopup(s.bx, s.by - 40, 'REFLECT! (0)', '#C084FC');
+        const baseA = Math.atan2(s.py - s.by, s.px - s.bx);
+        const counterSpd = tier >= 4 ? 260 : 340;
+        for (const off of [-0.18, 0, 0.18]) {
+          s.bullets.push({
+            x: s.bx,
+            y: s.by,
+            vx: Math.cos(baseA + off) * counterSpd,
+            vy: Math.sin(baseA + off) * counterSpd,
+            r: 8,
+            kind: 'AIM',
+          });
+        }
+        return;
+      } else if (s.shield === 'ARMOR') {
         if (s.stance === 'BREAKER') {
           s.shieldHp -= 24;
-          s.bossHp -= 15;
+          s.bossHp -= 18;
           sfx.hit();
-          pushPopup(s.bx, s.by - 32, '-15 ARMOR', '#FB923C');
+          pushPopup(s.bx, s.by - 32, '-18 BREAKER', '#FB923C');
+        } else if (tier >= 5) {
+          s.shieldHp -= 10;
+          s.bossHp -= 7;
+          sfx.hit();
+          pushPopup(s.bx, s.by - 32, 'PIERCE -7', '#38BDF8');
         } else {
-          s.shieldHp -= 4;
-          s.bossHp -= 3;
           sfx.parry();
-          pushPopup(s.bx, s.by - 32, 'RESIST -3', '#94A3B8');
+          pushPopup(s.bx, s.by - 32, 'IMMUNE (0) · ใช้ Q', '#FBBF24');
+          return;
         }
         if (s.shieldHp <= 0) {
           s.shield = 'OPEN';
-          s.shieldTimer = 5.2;
+          s.shieldTimer = 4.8;
           s.shake = 7;
           sfx.breakStun();
           pushRing(s.bx, s.by, '#FACC15', 110);
@@ -232,9 +261,15 @@ export function Stage3TwinSurge2D({
           }
         }
       } else if (s.shield === 'BARRIER') {
-        s.bossHp -= 2;
-        sfx.parry();
-        pushPopup(s.bx, s.by - 32, 'BARRIER -2', '#38BDF8');
+        if (tier >= 5) {
+          s.bossHp -= 7;
+          sfx.hit();
+          pushPopup(s.bx, s.by - 32, 'PIERCE -7', '#38BDF8');
+        } else {
+          sfx.parry();
+          pushPopup(s.bx, s.by - 32, 'IMMUNE (0) · ใช้ NOVA', '#38BDF8');
+          return;
+        }
       } else {
         const dmg = s.stance === 'BREAKER' ? 28 : 17;
         s.bossHp -= dmg;
@@ -274,16 +309,32 @@ export function Stage3TwinSurge2D({
 
     const dist = Math.hypot(s.px - s.bx, s.py - s.by);
     if (dist <= 205) {
+      if (s.shield === 'REFLECT') {
+        sfx.parry();
+        pushPopup(s.bx, s.by - 48, 'REFLECT NOVA! (0)', '#C084FC');
+        const baseA = Math.atan2(s.py - s.by, s.px - s.bx);
+        for (const off of [-0.22, 0, 0.22]) {
+          s.bullets.push({
+            x: s.bx,
+            y: s.by,
+            vx: Math.cos(baseA + off) * 340,
+            vy: Math.sin(baseA + off) * 340,
+            r: 8,
+            kind: 'AIM',
+          });
+        }
+        return;
+      }
       if (tutorialRef.current) {
         setDrills((d) => (d.usedNova ? d : { ...d, usedNova: true }));
       }
       if (s.shield === 'BARRIER') {
         s.shield = 'OPEN';
-        s.shieldTimer = 5.5;
-        s.bossHp -= 42;
-        pushPopup(s.bx, s.by - 48, 'BARRIER SHATTER -42!', '#38BDF8');
+        s.shieldTimer = 4.8;
+        s.bossHp -= 38;
+        pushPopup(s.bx, s.by - 48, 'BARRIER SHATTER -38!', '#38BDF8');
       } else {
-        const d = s.shield === 'OPEN' ? 52 : 30;
+        const d = s.shield === 'OPEN' ? 42 : 24;
         s.bossHp -= d;
         pushPopup(s.bx, s.by - 48, `NOVA -${d}!`, '#4ADE80');
       }
@@ -411,16 +462,23 @@ export function Stage3TwinSurge2D({
         s.by = H * 0.5 + Math.sin(now * (phase2 ? 0.0017 : 0.0013)) * 105;
         s.shieldTimer -= dt;
         if (s.shieldTimer <= 0) {
+          const cycle: BossShield[] = ['ARMOR', 'REFLECT', 'BARRIER', 'REFLECT'];
           if (s.shield === 'OPEN') {
-            s.shield = Math.random() < 0.5 ? 'ARMOR' : 'BARRIER';
-            s.shieldHp = 75;
-            s.shieldTimer = 10.5;
+            s.shieldIdx = (s.shieldIdx + 1) % cycle.length;
+            s.shield = cycle[s.shieldIdx];
+          } else if (s.shield === 'REFLECT') {
+            s.shieldIdx = (s.shieldIdx + 1) % cycle.length;
+            s.shield = cycle[s.shieldIdx];
           } else {
-            s.shield = s.shield === 'ARMOR' ? 'BARRIER' : 'ARMOR';
-            s.shieldHp = 75;
-            s.shieldTimer = 10.5;
+            s.shield = 'REFLECT';
           }
-          pushSparks(s.bx, s.by, s.shield === 'ARMOR' ? '#F59E0B' : '#38BDF8', 14);
+          s.shieldHp = 60;
+          s.shieldTimer = s.shield === 'REFLECT' ? 2.5 : 8.5;
+          const col = s.shield === 'ARMOR' ? '#F59E0B' : s.shield === 'BARRIER' ? '#38BDF8' : '#C084FC';
+          pushSparks(s.bx, s.by, col, 14);
+          if (s.shield === 'REFLECT') {
+            pushPopup(s.bx, s.by - 50, 'REFLECT 2.5s! ห้ามตี!', '#C084FC');
+          }
         }
 
         s.shootCd -= dt;
@@ -499,7 +557,7 @@ export function Stage3TwinSurge2D({
         W,
         H,
         now,
-        isTut ? '#38BDF8' : s.shield === 'ARMOR' ? '#F97316' : s.shield === 'BARRIER' ? '#38BDF8' : '#FACC15',
+        isTut ? '#38BDF8' : s.shield === 'ARMOR' ? '#F97316' : s.shield === 'BARRIER' ? '#38BDF8' : s.shield === 'REFLECT' ? '#A855F7' : '#FACC15',
         s.novaFlash > 0 ? 'rgba(56,189,248,0.18)' : undefined,
       );
 
@@ -516,9 +574,9 @@ export function Stage3TwinSurge2D({
       if (s.shield !== 'OPEN') {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = s.shield === 'ARMOR' ? '#F97316' : '#38BDF8';
+        ctx.strokeStyle = s.shield === 'ARMOR' ? '#F97316' : s.shield === 'BARRIER' ? '#38BDF8' : '#C084FC';
         ctx.lineWidth = 4.5;
-        ctx.setLineDash(s.shield === 'BARRIER' ? [12, 6] : []);
+        ctx.setLineDash(s.shield === 'BARRIER' ? [12, 6] : s.shield === 'REFLECT' ? [4, 4] : []);
         ctx.rotate(now * 0.0022);
         ctx.beginPath();
         ctx.arc(0, 0, 44, 0, Math.PI * 2);
@@ -533,13 +591,13 @@ export function Stage3TwinSurge2D({
         ctx.save();
         ctx.translate(ox, oy);
         ctx.rotate(oa + Math.PI / 2);
-        ctx.fillStyle = s.shield === 'ARMOR' ? '#FB923C' : '#38BDF8';
+        ctx.fillStyle = s.shield === 'ARMOR' ? '#FB923C' : s.shield === 'REFLECT' ? '#C084FC' : '#38BDF8';
         ctx.fillRect(-3, -9, 6, 18);
         ctx.restore();
       }
       ctx.rotate(-now * 0.0018);
       const bossGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 28);
-      bossGrad.addColorStop(0, s.shield === 'OPEN' ? '#FDE047' : '#334155');
+      bossGrad.addColorStop(0, s.shield === 'OPEN' ? '#FDE047' : s.shield === 'REFLECT' ? '#9333EA' : '#334155');
       bossGrad.addColorStop(1, '#0F172A');
       ctx.fillStyle = bossGrad;
       ctx.beginPath();
@@ -551,7 +609,7 @@ export function Stage3TwinSurge2D({
       }
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = s.shield === 'ARMOR' ? '#FDBA74' : s.shield === 'BARRIER' ? '#7DD3FC' : '#FEF08A';
+      ctx.strokeStyle = s.shield === 'ARMOR' ? '#FDBA74' : s.shield === 'BARRIER' ? '#7DD3FC' : s.shield === 'REFLECT' ? '#E9D5FF' : '#FEF08A';
       ctx.lineWidth = 2.5;
       ctx.stroke();
       ctx.fillStyle = '#FFFFFF';
@@ -564,10 +622,20 @@ export function Stage3TwinSurge2D({
         drawTelegraphSpark(ctx, s.bx, s.by, 'cyan', 1 - s.aimWarn / 0.55, 38);
       }
 
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = s.shield === 'REFLECT' ? '#E9D5FF' : '#FFFFFF';
       ctx.font = 'bold 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(s.shield === 'ARMOR' ? 'ARMOR (ใช้ BREAKER)' : s.shield === 'BARRIER' ? 'BARRIER (ใช้ NOVA)' : 'OPEN! 2x DMG', s.bx, s.by - 52);
+      ctx.fillText(
+        s.shield === 'ARMOR'
+          ? 'ARMOR ส้ม (ใช้ BREAKER)'
+          : s.shield === 'BARRIER'
+            ? 'BARRIER ฟ้า (ใช้ NOVA)'
+            : s.shield === 'REFLECT'
+              ? `REFLECT ม่วง ${s.shieldTimer.toFixed(1)}s! ห้ามตี!`
+              : 'OPEN! 2x DMG',
+        s.bx,
+        s.by - 52,
+      );
 
       for (const b of s.bullets) {
         drawGlowOrb(ctx, b.x, b.y, b.r, b.kind === 'AIM' ? '#F59E0B' : '#FB7185', b.kind === 'AIM' ? '#FBBF24' : '#F43F5E');
@@ -631,8 +699,8 @@ export function Stage3TwinSurge2D({
   }, []);
 
   return (
-    <section aria-labelledby="stage3-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage3-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
           <span className="text-emerald-400">ด่านที่ 3 จาก 10</span>
           {isSolved && (
@@ -642,17 +710,20 @@ export function Stage3TwinSurge2D({
             </>
           )}
         </div>
-        <h1 id="stage3-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
+        <h1 id="stage3-title" className="text-lg font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
           ด่านที่ 3 · Twin Surge
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          สลับโหมด <span className="font-semibold text-sky-300">Fast Blade</span> เพื่อเก็บเกจและ <span className="font-semibold text-orange-300">Breaker</span> เพื่อทุบเกราะส้ม หรือสะสมครบ 100 เกจแล้วยิง <span className="font-semibold text-emerald-300">Surge Nova</span> เจาะม่านสีฟ้าในระยะใกล้
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          ส้มใช้ Breaker (Q) · ฟ้าใช้ Nova (1) · ม่วง Reflect ห้ามตี 2.5s
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          บอสสลับเกราะ 3 สี: <span className="font-semibold text-orange-300">ส้ม ARMOR</span> (ใช้ Breaker Q), <span className="font-semibold text-sky-300">ฟ้า BARRIER</span> (ใช้ Surge Nova 1), และ <span className="font-semibold text-purple-300">ม่วง REFLECT 2.5 วิ</span> (ตีใส่จะเข้า 0 DMG และยิงสวนทันที!)
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={3}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
           tipText="เข้าฝึกสลับโหมด Breaker และยิง Surge Nova ก่อนลงสนามจริงได้ตลอดเวลา"
@@ -663,19 +734,53 @@ export function Stage3TwinSurge2D({
           ]}
         />
 
-        <div className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3 font-mono text-xs sm:grid-cols-4">
-          <div className="tabular-nums text-emerald-300">HP: {hud.hp}/{hud.maxHp}</div>
-          <div className="tabular-nums text-red-400">BOSS: {hud.bossHp}/{BOSS_HP_MAX}</div>
-          <div className="tabular-nums text-sky-300">CHARGE: {hud.charge}/200</div>
-          <div className={hud.stance === 'FAST' ? 'text-sky-400' : 'text-orange-400'}>
-            โหมด: {hud.stance === 'FAST' ? 'FAST BLADE' : 'BREAKER'}
-          </div>
-        </div>
-
         <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#080A0D]">
-          <canvas ref={canvasRef} width={W} height={H} className="block w-full touch-none select-none" />
+          <ArcadeHud
+            playerLabel={`SURGE (${hud.stance})`}
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubRatio={hud.charge / 200}
+            playerSubFillClass="bg-sky-400"
+            playerSubText={`CHARGE ${hud.charge}/200`}
+            bossLabel="CHRONOS SENTINEL"
+            bossHp={hud.bossHp}
+            bossMaxHp={BOSS_HP_MAX}
+            bossFillClass={
+              hud.shield === 'ARMOR'
+                ? 'bg-orange-500'
+                : hud.shield === 'BARRIER'
+                  ? 'bg-cyan-400'
+                  : hud.shield === 'REFLECT'
+                    ? 'bg-purple-500'
+                    : 'bg-amber-400'
+            }
+            bossSubText={
+              hud.shield === 'ARMOR'
+                ? 'ARMOR · ใช้ BREAKER'
+                : hud.shield === 'BARRIER'
+                  ? 'BARRIER · ใช้ NOVA'
+                  : hud.shield === 'REFLECT'
+                    ? 'REFLECT · ห้ามตี!'
+                    : 'OPEN · 2x DMG'
+            }
+            centerBadgeText={hud.shield}
+            centerBadgeTone={
+              hud.shield === 'ARMOR'
+                ? 'amber'
+                : hud.shield === 'BARRIER'
+                  ? 'cyan'
+                  : hud.shield === 'REFLECT'
+                    ? 'purple'
+                    : 'emerald'
+            }
+          />
+          <div className="relative">
+            <canvas ref={canvasRef} width={W} height={H} className="block h-[38dvh] min-h-[230px] max-h-[340px] w-full object-contain bg-[#06090F] sm:h-auto sm:max-h-none touch-none select-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay active={status === 'PLAYING'} subtitle="CHRONOS SENTINEL · TRI-SHIELD COUNTER" />
+          </div>
           {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#090B0E]/88 p-6 text-center">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#090B0E]/88 p-6 text-center">
               <p className="text-lg font-bold text-white">
                 {status === 'WON' ? 'ทำลาย Chronos Sentinel สำเร็จ!' : status === 'LOST' ? 'พลังชีวิตหมด ลองใหม่ได้เลย' : 'ดวลสลับโหมด 2D'}
               </p>
@@ -701,7 +806,7 @@ export function Stage3TwinSurge2D({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/90 bg-[#0B0E14] p-3.5 sm:p-4">
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/90 bg-[#0B0E14] p-2 sm:p-4">
           <AnalogJoystick
             mode="2d"
             label="เคลื่อนที่ 360°"
@@ -709,53 +814,46 @@ export function Stage3TwinSurge2D({
             onChange={(v) => { joyRef.current = v; }}
           />
 
-          <div className="grid flex-1 min-w-[190px] grid-cols-2 gap-2">
-            <TouchActionButton
-              onPress={toggleStance}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-orange-500/50 bg-orange-500/15 px-2 text-xs font-semibold text-orange-300 cursor-pointer"
-            >
-              <Repeat className="h-3.5 w-3.5 shrink-0" />
-              <span>สลับโหมด <span className="hidden sm:inline">(Q)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              onPress={triggerAttack}
-              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-2 text-xs font-bold text-zinc-950 cursor-pointer"
-            >
-              <Sword className="h-3.5 w-3.5 shrink-0" />
-              <span>โจมตี <span className="hidden sm:inline">(J)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              disabled={hud.charge < 100}
-              onPress={useSurgeNova}
-              className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold ${
-                hud.charge >= 100
-                  ? 'border-sky-400 bg-sky-500/20 text-sky-200 cursor-pointer'
-                  : 'border-zinc-800 bg-zinc-900/50 text-zinc-600 cursor-not-allowed'
-              }`}
-            >
-              <Flame className="h-3.5 w-3.5 shrink-0" />
-              <span>Nova <span className="hidden sm:inline">(1)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              disabled={hud.charge < 100}
-              onPress={useMendPulse}
-              className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold ${
-                hud.charge >= 100
-                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200 cursor-pointer'
-                  : 'border-zinc-800 bg-zinc-900/50 text-zinc-600 cursor-not-allowed'
-              }`}
-            >
-              <HeartPulse className="h-3.5 w-3.5 shrink-0" />
-              <span>ฟื้นเลือด <span className="hidden sm:inline">(2)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              onPress={triggerDash}
-              className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-xs font-semibold text-zinc-200 cursor-pointer"
-            >
-              <Zap className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-              <span>Dash หลบ <span className="hidden sm:inline">(Space)</span></span>
-            </TouchActionButton>
-          </div>
+          <ActionCluster
+            primary={{
+              label: 'โจมตี',
+              keyHint: '(J)',
+              icon: <Sword className="h-4 w-4 shrink-0" />,
+              onPress: triggerAttack,
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'สลับโหมด',
+              keyHint: '(Q)',
+              icon: <Repeat className="h-3.5 w-3.5 shrink-0" />,
+              onPress: toggleStance,
+              tone: 'amber',
+            }}
+            midLeft={{
+              label: 'Nova',
+              keyHint: '(1)',
+              icon: <Flame className="h-3.5 w-3.5 shrink-0" />,
+              onPress: useSurgeNova,
+              disabled: hud.charge < 100,
+              tone: 'sky',
+              activeGlow: hud.charge >= 100,
+            }}
+            extra={{
+              label: 'ฟื้นเลือด',
+              keyHint: '(2)',
+              icon: <HeartPulse className="h-3.5 w-3.5 shrink-0" />,
+              onPress: useMendPulse,
+              disabled: hud.charge < 100,
+              tone: 'emerald',
+            }}
+            bottomLeft={{
+              label: 'Dash',
+              keyHint: '(Space)',
+              icon: <Zap className="h-3.5 w-3.5 text-sky-400 shrink-0" />,
+              onPress: triggerDash,
+              tone: 'zinc',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -763,7 +861,10 @@ export function Stage3TwinSurge2D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm

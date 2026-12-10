@@ -43,7 +43,7 @@ export function SaveLoadBar({
   const solvedCount = unlockedStage === VICTORY_VIEW ? TOTAL_STAGES : Math.max(0, unlockedStage - 1);
 
   return (
-    <div className="mb-5 flex flex-col gap-2.5 rounded-xl border border-zinc-800/80 bg-[#0D1015] px-3.5 py-2.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mb-2.5 flex flex-col gap-1.5 rounded-xl border border-zinc-800/80 bg-[#0D1015] px-2.5 py-1.5 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 sm:px-3.5 sm:py-2.5">
       <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
         <span>ความคืบหน้า:</span>
         <span className="font-semibold text-emerald-400 tabular-nums">
@@ -70,7 +70,7 @@ export function SaveLoadBar({
         <button
           type="button"
           onClick={handleExport}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-emerald-500/60 hover:text-emerald-300 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>บันทึกเซฟ (.json)</span>
@@ -79,7 +79,7 @@ export function SaveLoadBar({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-orange-500/60 hover:text-orange-300 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex min-h-[34px] sm:min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-orange-500/60 hover:text-orange-300 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>โหลดไฟล์เซฟ</span>

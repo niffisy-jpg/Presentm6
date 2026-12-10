@@ -18,8 +18,9 @@ import {
   createTelegraphBeacon,
   disposeSceneObjects,
 } from '../utils/threeSetup';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -32,6 +33,7 @@ interface StageProps {
   savedAnswer?: string;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
+  onAssistUsed?: (tier: AssistTier) => void;
 }
 
 const ARENA_R = 12.2;
@@ -49,11 +51,36 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เลือดเพิ่ม', effectSummary: 'เพิ่มพลังชีวิตเป็น 160', hint: 'ใช้เสาหิน 4 ต้นในฉากเป็นที่กำบังกระสุนป้อม Sniper' },
-  { level: 2, title: 'ตัวช่วย 2 · ปืนและดาบแรงขึ้น', effectSummary: 'เพิ่มความแรงปืนและดาบ +40%', hint: 'ใน Wave 2 และ 3 มีโดรนซ่อมสีเขียว (Medic) คอยฮีลเพื่อน ต้องรีบยิงทำลายมันก่อนเป็นตัวแรก' },
-  { level: 3, title: 'ตัวช่วย 3 · ศัตรูยิงช้าลง', effectSummary: 'ชะลอความถี่กระสุนป้อมปืนและ Juggernaut ลง 35%', hint: 'ปุ่มยิงไกล (K) กดค้างได้เพื่อสอยโดรนบินและป้อมจากหลังเสา ส่วนฟันใกล้ (J) ใช้เก็บตัววิ่งไล่' },
-  { level: 4, title: 'ตัวช่วย 4 · โดรนซ่อมช้าลง', effectSummary: 'ลดอัตราฟื้นเลือดของโดรนซ่อมลง 65%', hint: 'กด Dash (Space) หลบลูกกระสุนกระจาย 3 ทางของ Juggernaut แล้วฟันสวนจากด้านข้าง' },
-  { level: 5, title: 'ตัวช่วย 5 · ฟื้นเลือดท้ายเวฟ', effectSummary: 'ฟื้นฟูเลือดเต็ม 100% ทุกครั้งที่ผ่าน Wave', hint: 'ลากนิ้วบนจอเพื่อหมุนมุมกล้องดูศัตรูที่อ้อมหลังเสา หรือเปิด Auto-Cam ช่วยเล็ง' },
+  {
+    level: 1,
+    title: 'ตัวช่วย 1 · เฉลยโล่เขียว & เสาปะทะ',
+    effectSummary: 'เพิ่ม HP 160 + เฉลยกลไก Medic และ Charger',
+    hint: '1) ตราบใดที่โดรนเขียว (Medic) ยังไม่ตาย เพื่อนทุกตัวมีโล่เขียวอมตะ 0 DMG ต้องยิง Medic ก่อน! 2) Charger แดงกันโจมตีตรงๆ 0 DMG ต้องล่อให้มันชาร์จชนเสาหิน 4 ต้นเพื่อ STUN 3 วิ (ตีแรง 3x)!',
+  },
+  {
+    level: 2,
+    title: 'ตัวช่วย 2 · ปืนและดาบแรงขึ้น',
+    effectSummary: 'เพิ่มความแรงปืนและดาบ +40%',
+    hint: 'ใช้เสาหิน 4 ต้นกำบังกระสุนป้อมปืนและล่อ Charger แดงให้พุ่งชนเสา',
+  },
+  {
+    level: 3,
+    title: 'ตัวช่วย 3 · ศัตรูยิงช้าลง',
+    effectSummary: 'ชะลอความถี่กระสุนป้อมปืนและ Juggernaut ลง 35%',
+    hint: 'ปุ่มยิงไกล (K) กดค้างได้เพื่อสอยโดรน Medic บนฟ้า ส่วนฟันใกล้ (J) ใช้เก็บตัวที่ติด STUN',
+  },
+  {
+    level: 4,
+    title: 'ตัวช่วย 4 · โดรนซ่อมช้าลง',
+    effectSummary: 'ลดอัตราฟื้นเลือดของโดรนซ่อมลง 65%',
+    hint: 'กด Dash (Space) หลบตอน Charger แดงง้างชาร์จหลังเสาหิน เพื่อให้มันพุ่งชนเสาเต็มแรง',
+  },
+  {
+    level: 5,
+    title: 'ตัวช่วย 5 · ทะลุเกราะ & ฟื้นเต็มท้ายเวฟ',
+    effectSummary: 'ตีทะลุโล่ Medic/Charger 35% + ฟื้น HP เต็ม 100% ทุก Wave',
+    hint: 'ยิงและฟันตัวไหนก่อนก็ได้แล้ว แต่การเก็บ Medic กับล่อชนเสายังปิดเวฟเร็วกว่า 3 เท่า',
+  },
 ];
 
 type EnemyKind = 'TURRET' | 'CHARGER' | 'MEDIC' | 'JUGGERNAUT';
@@ -66,6 +93,11 @@ interface EnemyState {
   maxHp: number;
   cd: number;
   warned?: boolean;
+  stunTimer?: number;
+  chargeState?: 'CHASE' | 'WINDUP' | 'DASH';
+  chargeTimer?: number;
+  chargeVx?: number;
+  chargeVz?: number;
 }
 
 const _camPos = new THREE.Vector3();
@@ -80,6 +112,7 @@ export function Stage9Crucible3D({
   savedAnswer,
   onSolved,
   onGoNext,
+  onAssistUsed,
 }: StageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [assistTier, setAssistTier] = useState<AssistTier>(0);
@@ -93,10 +126,17 @@ export function Stage9Crucible3D({
   const [isTutorial, setIsTutorial] = useState(false);
   const tutorialRef = useRef(false);
   tutorialRef.current = isTutorial;
-  const [drills, setDrills] = useState({ coverShot: false, meleeHit: false, defeatFoe: false });
+  const [drills, setDrills] = useState({ coverShot: false, pillarCrash: false, defeatFoe: false });
 
   const [status, setStatus] = useState<'READY' | 'PLAYING' | 'LOST' | 'WON'>(isSolved ? 'WON' : 'READY');
-  const [hud, setHud] = useState({ hp: 115, maxHp: 115, wave: 1, left: 4, tip: 'ใช้เสากำบังและเล็งตัวฮีลก่อน' });
+  const [hud, setHud] = useState({
+    hp: 115,
+    maxHp: 115,
+    wave: 1,
+    left: 4,
+    hasMedic: false,
+    tip: 'ล่อ Charger แดงชนเสาหิน!',
+  });
 
   const keysRef = useRef<Record<string, boolean>>({});
   const joyRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -124,7 +164,7 @@ export function Stage9Crucible3D({
     bolts: [] as Array<{ x: number; z: number; vx: number; vz: number; friendly: boolean; life: number }>,
     pendingSparks: [] as Array<{ x: number; y: number; z: number; color: number; count: number }>,
     pendingShockwaves: [] as Array<{ x: number; y: number; z: number; color: number; maxScale?: number }>,
-    tip: 'Wave 1: หลบหลังเสาแล้วเก็บป้อม',
+    tip: 'Wave 1: หลบหลังเสาแล้วล่อ Charger ชนเสา!',
   });
 
   const revealedCode = decryptTextWithChain(rewardCipher, priorAnswers);
@@ -134,8 +174,8 @@ export function Stage9Crucible3D({
       return [
         { id: 1, kind: 'TURRET', x: -7.5, z: -7.5, hp: 55, maxHp: 55, cd: 1.4 },
         { id: 2, kind: 'TURRET', x: 7.5, z: -7.5, hp: 55, maxHp: 55, cd: 2.0 },
-        { id: 3, kind: 'CHARGER', x: -3.2, z: -7, hp: 75, maxHp: 75, cd: 1.2 },
-        { id: 4, kind: 'CHARGER', x: 3.2, z: -7, hp: 75, maxHp: 75, cd: 1.4 },
+        { id: 3, kind: 'CHARGER', x: -3.2, z: -7, hp: 85, maxHp: 85, cd: 1.8, chargeState: 'CHASE', stunTimer: 0 },
+        { id: 4, kind: 'CHARGER', x: 3.2, z: -7, hp: 85, maxHp: 85, cd: 2.2, chargeState: 'CHASE', stunTimer: 0 },
       ];
     }
     if (w === 2) {
@@ -143,53 +183,96 @@ export function Stage9Crucible3D({
         { id: 5, kind: 'MEDIC', x: 0, z: -8.5, hp: 62, maxHp: 62, cd: 1.0 },
         { id: 6, kind: 'TURRET', x: -7.8, z: -1.5, hp: 62, maxHp: 62, cd: 1.4 },
         { id: 7, kind: 'TURRET', x: 7.8, z: -1.5, hp: 62, maxHp: 62, cd: 1.8 },
-        { id: 8, kind: 'JUGGERNAUT', x: 0, z: -6, hp: 120, maxHp: 120, cd: 1.4 },
+        { id: 8, kind: 'JUGGERNAUT', x: 0, z: -6, hp: 115, maxHp: 115, cd: 1.4 },
       ];
     }
     return [
       { id: 9, kind: 'MEDIC', x: -4.5, z: -8.5, hp: 65, maxHp: 65, cd: 1.0 },
       { id: 10, kind: 'MEDIC', x: 4.5, z: -8.5, hp: 65, maxHp: 65, cd: 1.0 },
-      { id: 11, kind: 'JUGGERNAUT', x: 0, z: -7, hp: 145, maxHp: 145, cd: 1.2 },
-      { id: 12, kind: 'CHARGER', x: -7.5, z: 0, hp: 82, maxHp: 82, cd: 1.0 },
-      { id: 13, kind: 'CHARGER', x: 7.5, z: 0, hp: 82, maxHp: 82, cd: 1.2 },
+      { id: 11, kind: 'JUGGERNAUT', x: 0, z: -7, hp: 135, maxHp: 135, cd: 1.2 },
+      { id: 12, kind: 'CHARGER', x: -7.5, z: 0, hp: 90, maxHp: 90, cd: 1.8, chargeState: 'CHASE', stunTimer: 0 },
+      { id: 13, kind: 'CHARGER', x: 7.5, z: 0, hp: 90, maxHp: 90, cd: 2.3, chargeState: 'CHASE', stunTimer: 0 },
     ];
   };
 
-  const startGame = useCallback((tutMode = tutorialRef.current) => {
-    setIsTutorial(tutMode);
-    tutorialRef.current = tutMode;
-    if (tutMode) {
-      setDrills({ coverShot: false, meleeHit: false, defeatFoe: false });
-    }
-    const maxHp = assistRef.current >= 1 ? 160 : 115;
-    const s = simRef.current;
-    s.status = 'PLAYING';
-    s.px = 0;
-    s.pz = 9;
-    s.camAngle = 0;
-    s.shake = 0;
-    s.hp = maxHp;
-    s.maxHp = maxHp;
-    s.invuln = 0;
-    s.dashCd = 0;
-    s.dashTimer = 0;
-    s.atkCd = 0;
-    s.atkFlash = 0;
-    s.shootCd = 0;
-    s.wave = 1;
-    s.enemies = spawnWave(1);
-    s.bolts = [];
-    s.pendingSparks = [];
-    s.pendingShockwaves = [];
-    s.tip = tutMode ? 'โหมดฝึก: หลบหลังเสาหินแล้วยิงไกล (K) หรือฟัน (J)!' : 'Wave 1/3: ใช้เสากำบังกระสุนแล้วเข้าโจมตี';
-    setStatus('PLAYING');
-    startBgm(9);
-  }, []);
+  const startGame = useCallback(
+    (tutMode = tutorialRef.current) => {
+      setIsTutorial(tutMode);
+      tutorialRef.current = tutMode;
+      if (tutMode) {
+        setDrills({ coverShot: false, pillarCrash: false, defeatFoe: false });
+      }
+      const maxHp = assistRef.current >= 1 ? 160 : 115;
+      const s = simRef.current;
+      shootHeldRef.current = false;
+      s.status = 'PLAYING';
+      s.px = 0;
+      s.pz = 9;
+      s.camAngle = 0;
+      s.shake = 0;
+      s.hp = maxHp;
+      s.maxHp = maxHp;
+      s.invuln = 0;
+      s.dashCd = 0;
+      s.dashTimer = 0;
+      s.atkCd = 0;
+      s.atkFlash = 0;
+      s.shootCd = 0;
+      s.wave = 1;
+      s.enemies = spawnWave(1);
+      s.bolts = [];
+      s.pendingSparks = [];
+      s.pendingShockwaves = [];
+      s.tip = tutMode ? 'โหมดฝึก: ล่อ Charger แดงชนเสาหิน + ยิง Medic ก่อน!' : 'Wave 1/3: ล่อ Charger แดงชนเสาหินเพื่อ STUN 3s!';
+      setStatus('PLAYING');
+      setHud({ hp: maxHp, maxHp, wave: 1, left: 4, hasMedic: false, tip: s.tip });
+      startBgm(stageNumber);
+    },
+    [stageNumber],
+  );
 
   const handleToggleTutorial = useCallback(() => {
     const nextTut = !tutorialRef.current;
     startGame(nextTut);
   }, [startGame]);
+
+  const applyDamageToEnemy = (
+    s: typeof simRef.current,
+    e: EnemyState,
+    baseDmg: number,
+    hasMedic: boolean,
+    tier: AssistTier,
+  ): boolean => {
+    if (e.kind !== 'MEDIC' && hasMedic) {
+      if (tier >= 5) {
+        const pDmg = Math.max(1, Math.round(baseDmg * 0.35));
+        e.hp -= pDmg;
+        s.pendingSparks.push({ x: e.x, y: 1.1, z: e.z, color: 0x22c55e, count: 6 });
+        return true;
+      }
+      s.pendingSparks.push({ x: e.x, y: 1.2, z: e.z, color: 0x22c55e, count: 5 });
+      s.tip = 'เกราะ Medic อมตะ 0 DMG! ยิงโดรนสีเขียวก่อน!';
+      sfx.parry();
+      return false;
+    }
+
+    if (e.kind === 'CHARGER' && (!e.stunTimer || e.stunTimer <= 0)) {
+      if (tier >= 5) {
+        const pDmg = Math.max(1, Math.round(baseDmg * 0.35));
+        e.hp -= pDmg;
+        s.pendingSparks.push({ x: e.x, y: 1.1, z: e.z, color: 0xef4444, count: 6 });
+        return true;
+      }
+      s.pendingSparks.push({ x: e.x, y: 1.2, z: e.z, color: 0xef4444, count: 5 });
+      s.tip = 'Charger เกราะหนา 0 DMG! ล่อให้พุ่งชนเสาหินก่อน!';
+      sfx.parry();
+      return false;
+    }
+
+    const mult = e.kind === 'CHARGER' && e.stunTimer && e.stunTimer > 0 ? 3 : 1;
+    e.hp -= baseDmg * mult;
+    return true;
+  };
 
   const triggerMelee = useCallback(() => {
     const s = simRef.current;
@@ -197,17 +280,24 @@ export function Stage9Crucible3D({
     s.atkCd = 0.28;
     s.atkFlash = 0.18;
     sfx.slash();
-    const dmg = assistRef.current >= 2 ? 32 : 24;
+    const baseDmg = assistRef.current >= 2 ? 32 : 24;
+    const hasMedic = s.enemies.some((en) => en.kind === 'MEDIC');
+
     for (let i = s.enemies.length - 1; i >= 0; i--) {
       const e = s.enemies[i];
-      if (Math.hypot(e.x - s.px, e.z - s.pz) <= 3.25) {
-        e.hp -= dmg;
-        s.pendingSparks.push({ x: e.x, y: 1.1, z: e.z, color: 0xf59e0b, count: 10 });
-        s.shake = Math.max(s.shake, 0.15);
-        if (tutorialRef.current) {
-          setDrills((d) => (d.meleeHit ? d : { ...d, meleeHit: true }));
+      if (Math.hypot(e.x - s.px, e.z - s.pz) <= 3.35) {
+        const hitOk = applyDamageToEnemy(s, e, baseDmg, hasMedic, assistRef.current);
+        if (hitOk) {
+          s.pendingSparks.push({
+            x: e.x,
+            y: 1.1,
+            z: e.z,
+            color: e.stunTimer && e.stunTimer > 0 ? 0xfacc15 : 0xf59e0b,
+            count: 10,
+          });
+          s.shake = Math.max(s.shake, 0.15);
+          sfx.hit();
         }
-        sfx.hit();
         if (e.hp <= 0) {
           s.pendingSparks.push({ x: e.x, y: 1.2, z: e.z, color: 0xef4444, count: 16 });
           s.pendingShockwaves.push({ x: e.x, y: 0.1, z: e.z, color: 0xf59e0b, maxScale: 3.4 });
@@ -225,9 +315,11 @@ export function Stage9Crucible3D({
     const s = simRef.current;
     if (s.status !== 'PLAYING' || s.shootCd > 0 || s.enemies.length === 0) return;
     s.shootCd = 0.24;
-    let target = s.enemies[0];
+    // Prioritize MEDIC first if alive, otherwise nearest enemy
+    let target = s.enemies.find((e) => e.kind === 'MEDIC') || s.enemies[0];
     let bestD = Infinity;
     for (const e of s.enemies) {
+      if (target.kind === 'MEDIC' && e.kind !== 'MEDIC') continue;
       const d = Math.hypot(e.x - s.px, e.z - s.pz);
       if (d < bestD) {
         bestD = d;
@@ -460,12 +552,21 @@ export function Stage9Crucible3D({
           triggerShoot();
         }
 
-        if (autoCamRef.current && !dragPtrRef.current && !keysRef.current['KeyQ'] && !keysRef.current['KeyE'] && s.enemies.length > 0) {
+        if (
+          autoCamRef.current &&
+          !dragPtrRef.current &&
+          !keysRef.current['KeyQ'] &&
+          !keysRef.current['KeyE'] &&
+          s.enemies.length > 0
+        ) {
           let near = s.enemies[0];
           let bd = Infinity;
           for (const e of s.enemies) {
             const d = Math.hypot(e.x - s.px, e.z - s.pz);
-            if (d < bd) { bd = d; near = e; }
+            if (d < bd) {
+              bd = d;
+              near = e;
+            }
           }
           const desiredCam = Math.atan2(s.px - near.x, s.pz - near.z);
           let cDiff = desiredCam - s.camAngle;
@@ -511,6 +612,7 @@ export function Stage9Crucible3D({
         }
 
         const medics = s.enemies.filter((e) => e.kind === 'MEDIC').length;
+        const hasMedic = medics > 0;
         if (medics > 0) {
           s.healTick += dt;
           if (s.healTick >= 1.0) {
@@ -526,8 +628,90 @@ export function Stage9Crucible3D({
           const dx = s.px - e.x;
           const dz = s.pz - e.z;
           const d = Math.hypot(dx, dz) || 1;
-          if (e.kind === 'CHARGER' || e.kind === 'JUGGERNAUT') {
-            const eSpd = (e.kind === 'CHARGER' ? 4.25 : 2.6) * (isTut ? 0.78 : 1);
+
+          if (e.kind === 'CHARGER') {
+            if (e.stunTimer && e.stunTimer > 0) {
+              e.stunTimer = Math.max(0, e.stunTimer - dt);
+              continue;
+            }
+            const cState = e.chargeState || 'CHASE';
+            if (cState === 'CHASE') {
+              const eSpd = 3.2 * (isTut ? 0.78 : 1);
+              e.x += (dx / d) * eSpd * dt;
+              e.z += (dz / d) * eSpd * dt;
+              e.cd -= dt;
+              if (e.cd <= 0 && d < 9.5) {
+                e.chargeState = 'WINDUP';
+                e.chargeTimer = 0.78;
+                const dirX = dx / d;
+                const dirZ = dz / d;
+                e.chargeVx = dirX * 12.2;
+                e.chargeVz = dirZ * 12.2;
+                sfx.warnRed();
+              }
+            } else if (cState === 'WINDUP') {
+              e.chargeTimer = (e.chargeTimer || 0) - dt;
+              if ((e.chargeTimer || 0) <= 0) {
+                e.chargeState = 'DASH';
+                e.chargeTimer = 0.85;
+                sfx.slash();
+              }
+            } else {
+              e.chargeTimer = (e.chargeTimer || 0) - dt;
+              e.x += (e.chargeVx || 0) * dt;
+              e.z += (e.chargeVz || 0) * dt;
+              let crashedPillar = false;
+              for (const p of PILLARS) {
+                const pdx = e.x - p.x;
+                const pdz = e.z - p.z;
+                const pd = Math.hypot(pdx, pdz);
+                if (pd < p.r + 0.82) {
+                  e.x = p.x + (pdx / (pd || 1)) * (p.r + 0.82);
+                  e.z = p.z + (pdz / (pd || 1)) * (p.r + 0.82);
+                  e.stunTimer = 3.0;
+                  e.chargeState = 'CHASE';
+                  e.cd = 3.0;
+                  crashedPillar = true;
+                  s.shake = Math.max(s.shake, 0.3);
+                  sparks.burst(e.x, 1.2, e.z, 0xfacc15, 18);
+                  shockwaves.spawn(e.x, 0.14, e.z, 0xfacc15, 3.8);
+                  sfx.breakStun();
+                  s.tip = 'Charger ชนเสา! STUNNED 3s (รับดาเมจ 3x!)';
+                  if (isTut) setDrills((dr) => (dr.pillarCrash ? dr : { ...dr, pillarCrash: true }));
+                  break;
+                }
+              }
+              if (!crashedPillar) {
+                const er = Math.hypot(e.x, e.z);
+                if (er > ARENA_R - 0.8 || (e.chargeTimer || 0) <= 0) {
+                  e.x = Math.min(ARENA_R - 0.8, er) * (e.x / (er || 1));
+                  e.z = Math.min(ARENA_R - 0.8, er) * (e.z / (er || 1));
+                  e.chargeState = 'CHASE';
+                  e.cd = 2.1;
+                }
+              }
+            }
+
+            if (cState !== 'DASH') {
+              for (const p of PILLARS) {
+                const pdx = e.x - p.x;
+                const pdz = e.z - p.z;
+                const pd = Math.hypot(pdx, pdz);
+                if (pd < p.r + 0.65) {
+                  e.x = p.x + (pdx / (pd || 1)) * (p.r + 0.65);
+                  e.z = p.z + (pdz / (pd || 1)) * (p.r + 0.65);
+                }
+              }
+            }
+            if ((!e.stunTimer || e.stunTimer <= 0) && d < 1.35 && s.invuln <= 0) {
+              s.hp = Math.max(0, s.hp - (isTut ? 9 : 18));
+              s.invuln = 0.58;
+              s.shake = Math.max(s.shake, 0.28);
+              sparks.burst(s.px, 1.0, s.pz, 0xef4444, 12);
+              sfx.hurt();
+            }
+          } else if (e.kind === 'JUGGERNAUT') {
+            const eSpd = 2.6 * (isTut ? 0.78 : 1);
             e.x += (dx / d) * eSpd * dt;
             e.z += (dz / d) * eSpd * dt;
             for (const p of PILLARS) {
@@ -565,7 +749,14 @@ export function Stage9Crucible3D({
             const offs = e.kind === 'JUGGERNAUT' ? [-0.26, 0, 0.26] : [0];
             for (const o of offs) {
               const a = aim + o;
-              s.bolts.push({ x: e.x, z: e.z, vx: Math.sin(a) * bSpd, vz: Math.cos(a) * bSpd, friendly: false, life: 3.0 });
+              s.bolts.push({
+                x: e.x,
+                z: e.z,
+                vx: Math.sin(a) * bSpd,
+                vz: Math.cos(a) * bSpd,
+                friendly: false,
+                life: 3.0,
+              });
             }
           }
         }
@@ -594,12 +785,15 @@ export function Stage9Crucible3D({
             for (let ei = s.enemies.length - 1; ei >= 0; ei--) {
               const e = s.enemies[ei];
               if (Math.hypot(b.x - e.x, b.z - e.z) < 1.15) {
-                e.hp -= tier >= 2 ? 20 : 14;
-                sparks.burst(e.x, 1.0, e.z, 0x38bdf8, 6);
-                if (isTut) {
-                  setDrills((d) => (d.coverShot ? d : { ...d, coverShot: true }));
+                const shotBase = tier >= 2 ? 20 : 14;
+                const hitOk = applyDamageToEnemy(s, e, shotBase, hasMedic, tier);
+                if (hitOk) {
+                  sparks.burst(e.x, 1.0, e.z, 0x38bdf8, 6);
+                  if (isTut) {
+                    setDrills((d) => (d.coverShot ? d : { ...d, coverShot: true }));
+                  }
+                  sfx.hit();
                 }
-                sfx.hit();
                 if (e.hp <= 0) {
                   sparks.burst(e.x, 1.2, e.z, 0xf59e0b, 16);
                   shockwaves.spawn(e.x, 0.1, e.z, 0xf59e0b, 3.4);
@@ -634,10 +828,13 @@ export function Stage9Crucible3D({
         if (s.enemies.length === 0) {
           if (s.wave < 3) {
             s.wave += 1;
-            if (tier >= 5 || isTut) s.hp = s.maxHp;
+            s.hp = tier >= 5 || isTut ? s.maxHp : Math.min(s.maxHp, s.hp + 30);
             s.enemies = spawnWave(s.wave);
-            shockwaves.spawn(0, 0.15, 0, 0x38bdf8, 6.2);
-            s.tip = s.wave === 2 ? 'Wave 2/3: รีบเก็บโดรนสีเขียว (Medic) ทิ้งก่อน!' : 'Wave 3/3 (Final): ระวัง Medic คู่ + Juggernaut!';
+            shockwaves.spawn(0, 0.15, 0, 0x22c55e, 6.2);
+            s.tip =
+              s.wave === 2
+                ? 'ผ่าน Wave! +30 HP · รีบยิง Medic สีเขียวก่อน (เพื่อนอมตะ)!'
+                : 'Wave 3/3 (Final): +30 HP · Medic + Charger + Juggernaut!';
             sfx.breakStun();
           } else if (isTut) {
             s.wave = 1;
@@ -647,6 +844,7 @@ export function Stage9Crucible3D({
             s.tip = 'ฝึกครบ 3 Wave สำเร็จ! รีเซ็ตหุ่นฝึก...';
             sfx.win();
           } else {
+            shootHeldRef.current = false;
             s.status = 'WON';
             setStatus('WON');
             stopBgm();
@@ -660,6 +858,7 @@ export function Stage9Crucible3D({
             s.invuln = 1.0;
             s.tip = 'โหมดฝึก: ฟื้นพลังเต็มอัตโนมัติ!';
           } else {
+            shootHeldRef.current = false;
             s.status = 'LOST';
             setStatus('LOST');
             stopBgm();
@@ -667,6 +866,7 @@ export function Stage9Crucible3D({
         }
       }
 
+      const hasMedicNow = s.enemies.some((en) => en.kind === 'MEDIC');
       playerMesh.position.set(s.px, 0, s.pz);
       playerMesh.rotation.y = s.pYaw;
       (strikeArc.material as THREE.MeshBasicMaterial).opacity = s.atkFlash > 0 ? 0.92 : 0;
@@ -681,7 +881,16 @@ export function Stage9Crucible3D({
         slot.grp.visible = true;
         slot.grp.position.set(e.x, e.kind === 'MEDIC' ? 1.2 + Math.sin(now * 0.006 + idx) * 0.22 : 0, e.z);
         slot.grp.rotation.y = Math.atan2(s.px - e.x, s.pz - e.z);
-        const col = e.kind === 'MEDIC' ? 0x22c55e : e.kind === 'TURRET' ? 0xf97316 : e.kind === 'JUGGERNAUT' ? 0xa855f7 : 0xef4444;
+        const col =
+          e.kind === 'MEDIC'
+            ? 0x22c55e
+            : e.kind === 'TURRET'
+              ? 0xf97316
+              : e.kind === 'JUGGERNAUT'
+                ? 0xa855f7
+                : e.stunTimer && e.stunTimer > 0
+                  ? 0xfacc15
+                  : 0xef4444;
         (slot.body.material as THREE.MeshStandardMaterial).color.setHex(col);
         const sc = e.kind === 'JUGGERNAUT' ? 1.32 : e.kind === 'MEDIC' ? 0.85 : 1.0;
         slot.body.scale.set(sc, sc, sc);
@@ -689,11 +898,34 @@ export function Stage9Crucible3D({
         slot.cannonR.visible = e.kind === 'JUGGERNAUT' || e.kind === 'TURRET';
         slot.wingL.visible = e.kind === 'MEDIC';
         slot.wingR.visible = e.kind === 'MEDIC';
-        slot.haloRing.visible = e.kind === 'MEDIC' || e.kind === 'JUGGERNAUT';
-        (slot.haloRing.material as THREE.MeshBasicMaterial).color.setHex(e.kind === 'MEDIC' ? 0x22c55e : 0xa855f7);
-        slot.head.rotation.y += 2.6 * dt;
-        if ((e.kind === 'TURRET' || e.kind === 'JUGGERNAUT') && e.cd <= 0.45) {
-          warnBeacons[idx].show(e.x, 2.45, e.z, e.kind === 'JUGGERNAUT' ? 0xef4444 : 0x38bdf8, 1 - Math.max(0, e.cd) / 0.45);
+
+        const protectedByMedic = e.kind !== 'MEDIC' && hasMedicNow;
+        const chargerStunned = e.kind === 'CHARGER' && Boolean(e.stunTimer && e.stunTimer > 0);
+        slot.haloRing.visible =
+          e.kind === 'MEDIC' || e.kind === 'JUGGERNAUT' || protectedByMedic || chargerStunned || e.kind === 'CHARGER';
+        (slot.haloRing.material as THREE.MeshBasicMaterial).color.setHex(
+          protectedByMedic
+            ? 0x22c55e
+            : chargerStunned
+              ? 0xfacc15
+              : e.kind === 'MEDIC'
+                ? 0x22c55e
+                : e.kind === 'CHARGER'
+                  ? 0xef4444
+                  : 0xa855f7,
+        );
+        slot.head.rotation.y += (chargerStunned ? 0.5 : 2.6) * dt;
+
+        if (e.kind === 'CHARGER' && e.chargeState === 'WINDUP') {
+          warnBeacons[idx].show(e.x, 2.5, e.z, 0xef4444, 1 - Math.max(0, e.chargeTimer || 0) / 0.78);
+        } else if ((e.kind === 'TURRET' || e.kind === 'JUGGERNAUT') && e.cd <= 0.45) {
+          warnBeacons[idx].show(
+            e.x,
+            2.45,
+            e.z,
+            e.kind === 'JUGGERNAUT' ? 0xef4444 : 0x38bdf8,
+            1 - Math.max(0, e.cd) / 0.45,
+          );
         } else {
           warnBeacons[idx].hide();
         }
@@ -727,6 +959,7 @@ export function Stage9Crucible3D({
           maxHp: s.maxHp,
           wave: s.wave,
           left: s.enemies.length,
+          hasMedic: hasMedicNow,
           tip: s.tip,
         });
       }
@@ -762,10 +995,10 @@ export function Stage9Crucible3D({
   }, [triggerShoot]);
 
   return (
-    <section aria-labelledby="stage9-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage9-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-emerald-400">ด่านที่ 9 จาก 10</span>
+          <span className="text-emerald-400">ด่านที่ {stageNumber} จาก 10</span>
           {isSolved && (
             <>
               <span aria-hidden="true">·</span>
@@ -773,39 +1006,43 @@ export function Stage9Crucible3D({
             </>
           )}
         </div>
-        <h1 id="stage9-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
-          ด่านที่ 9 · Crucible Gauntlet
+        <h1
+          id="stage9-title"
+          className="text-lg font-bold tracking-tight text-white sm:text-3xl"
+          style={{ textWrap: 'balance' }}
+        >
+          ด่านที่ {stageNumber} · Crucible Gauntlet
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          ฝ่าสมรภูมิ 3 Wave โดยอาศัยเสาหินกำบังกระสุนป้อมปืนและรีบเก็บ <span className="font-semibold text-emerald-300">โดรนซ่อมสีเขียว (Medic)</span> ก่อนเป็นตัวแรก
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          สอยโดรน Medic เขียวก่อน · ล่อ Charger แดงชนเสาหินให้ Stun 3 วิ
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          ฝ่าสมรภูมิ 3 Wave: เก็บ <span className="font-semibold text-emerald-300">โดรน Medic สีเขียว</span>{' '}
+          ก่อนเพื่อปลดโล่อมตะเพื่อน และล่อ <span className="font-semibold text-red-300">Charger แดง</span> ชนเสาหินให้ติด STUN 3 วิ!
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={9}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
-          tipText="เข้าโหมด Tutorial เพื่อฝึกใช้เสากำบัง ยิงไกล ฟันประชิด และเก็บหุ่นศัตรู"
+          tipText="เข้าโหมด Tutorial เพื่อฝึกล่อ Charger ชนเสาหินและสอย Medic จากหลังเสากำบัง"
           drills={[
             { label: 'ยิงโจมตีระยะไกล (K)', done: drills.coverShot },
-            { label: 'ฟันระยะประชิด (J)', done: drills.meleeHit },
+            { label: 'ล่อ Charger ชนเสาหิน', done: drills.pillarCrash },
             { label: 'ทำลายศัตรูครบ 1 ตัว', done: drills.defeatFoe },
           ]}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-4 py-2.5 font-mono text-xs">
-          <span className="tabular-nums text-emerald-300">HP: {hud.hp}/{hud.maxHp}</span>
-          <span className="text-amber-300">{hud.tip}</span>
-          <span className="tabular-nums text-orange-300">WAVE {hud.wave}/3 · ศัตรู: {hud.left}</span>
-        </div>
-
         <div
-          className="relative h-[330px] sm:h-[420px] w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#070A10] touch-none select-none"
+          className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#070A10] touch-none select-none"
           onPointerDown={(e) => {
             if (status !== 'PLAYING') return;
             dragPtrRef.current = { id: e.pointerId, lastX: e.clientX };
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {}
           }}
           onPointerMove={(e) => {
             if (dragPtrRef.current?.id !== e.pointerId) return;
@@ -820,14 +1057,40 @@ export function Stage9Crucible3D({
             if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
           }}
         >
-          <div ref={mountRef} className="h-full w-full pointer-events-none" />
-          <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
-            ลากจอเพื่อหมุนกล้อง · Q/E
+          <ArcadeHud
+            playerLabel="STRIKER HP"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText={hud.tip}
+            bossLabel={`WAVE ${hud.wave}/3 ENEMIES`}
+            bossHp={hud.left}
+            bossMaxHp={hud.wave === 3 ? 5 : 4}
+            bossFillClass={hud.hasMedic ? 'bg-emerald-400' : 'bg-orange-500'}
+            bossSubText={hud.hasMedic ? 'MEDIC ALIVE · ALLIES SHIELDED' : 'PILLAR CRASH = 3x DMG'}
+            centerBadgeText={hud.hasMedic ? 'KILL GREEN MEDIC!' : `WAVE ${hud.wave}/3`}
+            centerBadgeTone={hud.hasMedic ? 'emerald' : 'amber'}
+          />
+
+          <div className="relative h-[38dvh] min-h-[230px] max-h-[340px] sm:h-[420px] sm:max-h-none w-full">
+            <div ref={mountRef} className="h-full w-full pointer-events-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay
+              active={status === 'PLAYING'}
+              subtitle="CRUCIBLE GAUNTLET · MEDIC SHIELD & PILLAR CRASH"
+            />
+            <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
+              ลากจอหมุนกล้อง · Q/E
+            </div>
           </div>
+
           {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#070A10]/90 p-6 text-center">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#070A10]/90 p-6 text-center">
               <p className="text-lg font-bold text-white">
-                {status === 'WON' ? 'ผ่านสมรภูมิ Crucible 3 Wave สำเร็จ!' : status === 'LOST' ? 'พลังชีวิตหมด ลองใหม่อีกครั้ง' : 'ฝ่าดงศัตรู 3 Wave หลังเสากำบัง'}
+                {status === 'WON'
+                  ? 'ผ่านสมรภูมิ Crucible 3 Wave สำเร็จ!'
+                  : status === 'LOST'
+                    ? 'พลังชีวิตหมด ลองใหม่อีกครั้ง'
+                    : 'ฝ่าดงศัตรู 3 Wave หลังเสากำบัง'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -836,7 +1099,7 @@ export function Stage9Crucible3D({
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
                 >
                   {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                  <span>{status === 'READY' ? 'เริ่มด่าน 9' : 'เล่นอีกครั้ง'}</span>
+                  <span>{status === 'READY' ? `เริ่มด่าน ${stageNumber}` : 'เล่นอีกครั้ง'}</span>
                 </button>
                 <button
                   type="button"
@@ -851,69 +1114,74 @@ export function Stage9Crucible3D({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-3.5 sm:px-6">
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-2 sm:px-6 sm:py-4">
           <AnalogJoystick
             mode="2d"
             label="เดินรอบทิศ (WASD)"
             accent="amber"
-            onChange={(v) => { joyRef.current = v; }}
+            onChange={(v) => {
+              joyRef.current = v;
+            }}
           />
 
-          <div className="flex flex-1 min-w-[210px] flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setAutoCam((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-mono cursor-pointer ${
-                  autoCam
-                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
-                    : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
-              </button>
-              <div className="flex gap-1.5">
+          <ActionCluster
+            topSlot={
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAutoCam((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                    autoCam
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                  }`}
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
+                </button>
                 <TouchActionButton
-                  onHoldChange={(h) => { keysRef.current['KeyQ'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  onHoldChange={(h) => {
+                    keysRef.current['KeyQ'] = h;
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   ↺ Q
                 </TouchActionButton>
                 <TouchActionButton
-                  onHoldChange={(h) => { keysRef.current['KeyE'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  onHoldChange={(h) => {
+                    keysRef.current['KeyE'] = h;
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   E ↻
                 </TouchActionButton>
               </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <TouchActionButton
-                onPress={triggerDash}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1 rounded-xl border border-sky-500/50 bg-sky-500/15 text-xs font-semibold text-sky-300 active:bg-sky-500/30 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Dash</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerShoot}
-                onHoldChange={(h) => { shootHeldRef.current = h; }}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-300 active:bg-amber-500/30 cursor-pointer"
-              >
-                <Crosshair className="h-4 w-4" />
-                <span>ยิงค้าง (K)</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerMelee}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1 rounded-xl bg-emerald-500 text-xs font-bold text-zinc-950 active:bg-emerald-400 cursor-pointer"
-              >
-                <Sword className="h-4 w-4" />
-                <span>ฟัน (J)</span>
-              </TouchActionButton>
-            </div>
-          </div>
+            }
+            primary={{
+              label: 'ฟัน',
+              keyHint: '(J)',
+              icon: <Sword className="h-4 w-4 shrink-0" />,
+              onPress: triggerMelee,
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'ยิงค้าง',
+              keyHint: '(K)',
+              icon: <Crosshair className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerShoot,
+              onHoldChange: (h) => {
+                shootHeldRef.current = h;
+              },
+              tone: 'amber',
+            }}
+            bottomLeft={{
+              label: 'Dash',
+              keyHint: '(Shift)',
+              icon: <Zap className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerDash,
+              tone: 'sky',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -921,7 +1189,10 @@ export function Stage9Crucible3D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm
@@ -931,7 +1202,7 @@ export function Stage9Crucible3D({
           revealedCode={revealedCode}
           isSolved={isSolved}
           savedAnswer={savedAnswer}
-          nextLabel="ไปด่านที่ 10"
+          nextLabel={`ไปด่านที่ ${stageNumber + 1}`}
           onSolved={onSolved}
           onGoNext={onGoNext}
         />

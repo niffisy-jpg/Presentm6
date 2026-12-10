@@ -18,8 +18,9 @@ import {
   createTelegraphBeacon,
   disposeSceneObjects,
 } from '../utils/threeSetup';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -32,11 +33,12 @@ interface StageProps {
   savedAnswer?: string;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
+  onAssistUsed?: (tier: AssistTier) => void;
 }
 
 const ARENA_R = 12.2;
-const CRYSTAL_HP_MAX = 3;
-const CORE_HP_MAX = 22;
+const CRYSTAL_HP_MAX = 2;
+const CORE_HP_MAX = 14;
 
 const PLATFORMS: Array<{ x: number; z: number; r: number; y: number }> = [
   { x: -6.2, z: -6.2, r: 2.35, y: 1.9 },
@@ -52,15 +54,69 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · เพิ่มเกราะ', effectSummary: 'เพิ่มพลังชีวิตเป็น 145', hint: 'เมื่อพื้นสว่างสีส้มเตือนให้รีบกระโดดขึ้นแท่นสูง 4 มุมภายใน 1.8 วินาที' },
-  { level: 2, title: 'ตัวช่วย 2 · กระโดดสูงขึ้น', effectSummary: 'เพิ่มแรงกระโดดขึ้นแท่นสูงได้ง่าย', hint: 'ยิงทำลายคริสตัลส้ม 4 ชิ้น (ชิ้นละ 3 นัด) รอบหอคอยก่อน จึงจะยิงแกนกลางได้' },
-  { level: 3, title: 'ตัวช่วย 3 · พื้นไฟฟ้าช้าลง', effectSummary: 'ยืดเวลาเตือนก่อนพื้นปล่อยไฟฟ้าเป็น 3 วินาที', hint: 'มีลำแสงหมุน 2 ชั้น: ชั้นล่างต้องกระโดดข้าม ชั้นบนจะกวาดคนที่ยืนบนแท่นสูง' },
-  { level: 4, title: 'ตัวช่วย 4 · กระสุนติดตามเป้าหมาย', effectSummary: 'กระสุนเล็งเข้าหาคริสตัลได้แม่นยำขึ้น', hint: 'ลากนิ้วบนจอเพื่อหมุนกล้อง หรือเปิด Auto-Cam ให้กล้องตามทิศหอคอยให้อัตโนมัติ' },
-  { level: 5, title: 'ตัวช่วย 5 · ป้องกันไฟฟ้ารั่ว', effectSummary: 'ลดความเสียหายจากพื้นไฟฟ้าลงครึ่งหนึ่งและยิงแรงขึ้น', hint: 'กดปุ่มยิงค้างไว้ได้เพื่อยิงรัวต่อเนื่องระหว่างกระโดดหลบลำแสง' },
+  {
+    level: 1,
+    title: 'ตัวช่วย 1 · เฉลยลำดับคริสตัล & แท่นสูง',
+    effectSummary: 'เพิ่ม HP 145 + เฉลยกฎขึ้นแท่นสูงและลำดับ 1→4',
+    hint: 'ยิงจากพื้นล่างติดบาเรียเข้า 0 DMG! ต้องกระโดดขึ้นแท่นสูง (py ≥ 1.0) ก่อนยิง และต้องทำลายคริสตัลตามลำดับ #1 → #2 → #3 → #4 เท่านั้น (ผิดลำดับรีเซ็ตกลับ #1)',
+  },
+  {
+    level: 2,
+    title: 'ตัวช่วย 2 · กระโดดสูงขึ้น',
+    effectSummary: 'เพิ่มแรงกระโดดขึ้นแท่นสูงได้ง่าย',
+    hint: 'วนดูป้ายตัวเลขลอยฟ้าเหนือคริสตัล #1 ถึง #4 แล้วขึ้นแท่นมุมที่ใกล้คริสตัลเป้าหมายที่สุดก่อนยิง',
+  },
+  {
+    level: 3,
+    title: 'ตัวช่วย 3 · พื้นไฟฟ้าช้าลง',
+    effectSummary: 'ยืดเวลาเตือนก่อนพื้นปล่อยไฟฟ้าเป็น 2.8 วินาที',
+    hint: 'ลำแสงล่างต้องกระโดดข้าม ส่วนลำแสงบนจะกวาดคนที่ยืนบนแท่น ให้ Dash หรือโดดลงจังหวะพ้น',
+  },
+  {
+    level: 4,
+    title: 'ตัวช่วย 4 · กระสุนแม่นยำขึ้น',
+    effectSummary: 'ขยายรัศมีกระสุนโดนคริสตัลเป้าหมาย',
+    hint: 'ลากนิ้วบนจอเพื่อหมุนกล้อง หรือเปิด Auto-Cam ให้กล้องตามทิศหอคอยให้อัตโนมัติ',
+  },
+  {
+    level: 5,
+    title: 'ตัวช่วย 5 · ทะลุบาเรีย & ป้องกันไฟฟ้า',
+    effectSummary: 'ยิงจากพื้น/ผิดลำดับเข้า 35% + ลดดาเมจไฟฟ้าครึ่งหนึ่ง + ยิงแกนแรง 2x',
+    hint: 'ยิงต่อเนื่องจากพื้นได้แล้ว แต่การขึ้นแท่นและไล่ #1→#4 ยังทำดาเมจเต็มไวสุด',
+  },
 ];
 
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
+
+function createOrderLabelSprite(text: string): {
+  sprite: THREE.Sprite;
+  texture: THREE.CanvasTexture;
+  material: THREE.SpriteMaterial;
+} {
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(6, 6, 84, 52, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = 'bold 34px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 48, 34);
+
+  const texture = new THREE.CanvasTexture(c);
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(1.25, 0.85, 1);
+  return { sprite, texture, material };
+}
 
 export function Stage6Spire3D({
   stageNumber,
@@ -71,6 +127,7 @@ export function Stage6Spire3D({
   savedAnswer,
   onSolved,
   onGoNext,
+  onAssistUsed,
 }: StageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [assistTier, setAssistTier] = useState<AssistTier>(0);
@@ -87,7 +144,15 @@ export function Stage6Spire3D({
   const [drills, setDrills] = useState({ jumpPlat: false, breakCrystal: false, hitCore: false });
 
   const [status, setStatus] = useState<'READY' | 'PLAYING' | 'LOST' | 'WON'>(isSolved ? 'WON' : 'READY');
-  const [hud, setHud] = useState({ hp: 100, maxHp: 100, crystals: 4, coreHp: CORE_HP_MAX, floorState: 'SAFE' });
+  const [hud, setHud] = useState({
+    hp: 100,
+    maxHp: 100,
+    nextCrystal: 1,
+    coreHp: CORE_HP_MAX,
+    floorState: 'SAFE',
+    alertMsg: '',
+    onHighGround: false,
+  });
 
   const keysRef = useRef<Record<string, boolean>>({});
   const joyRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -113,13 +178,25 @@ export function Stage6Spire3D({
     turretCd: 2.0,
     turretWarn: 0,
     crystals: [CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX],
+    nextCrystalIdx: 0,
     coreHp: CORE_HP_MAX,
     orbitAngle: 0,
     beamAngle: 0,
     lowBeamAngle: 1.5,
     floorPhase: 'SAFE' as 'SAFE' | 'WARN' | 'SHOCK',
     floorTimer: 4.0,
-    shots: [] as Array<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }>,
+    alertMsg: '',
+    alertTimer: 0,
+    shots: [] as Array<{
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      life: number;
+      fromHigh: boolean;
+    }>,
     foeBolts: [] as Array<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number }>,
     pendingSparks: [] as Array<{ x: number; y: number; z: number; color: number; count: number }>,
     pendingShockwaves: [] as Array<{ x: number; y: number; z: number; color: number; maxScale?: number }>,
@@ -127,41 +204,57 @@ export function Stage6Spire3D({
 
   const revealedCode = decryptTextWithChain(rewardCipher, priorAnswers);
 
-  const startGame = useCallback((tutMode = tutorialRef.current) => {
-    setIsTutorial(tutMode);
-    tutorialRef.current = tutMode;
-    if (tutMode) {
-      setDrills({ jumpPlat: false, breakCrystal: false, hitCore: false });
-    }
-    const maxHp = assistRef.current >= 1 ? 145 : 100;
-    const s = simRef.current;
-    s.status = 'PLAYING';
-    s.px = 0;
-    s.py = 0;
-    s.pz = 9.2;
-    s.vy = 0;
-    s.grounded = true;
-    s.camAngle = 0;
-    s.shake = 0;
-    s.hp = maxHp;
-    s.maxHp = maxHp;
-    s.invuln = 0;
-    s.dashCd = 0;
-    s.dashTimer = 0;
-    s.fireCd = 0;
-    s.turretCd = 1.9;
-    s.turretWarn = 0;
-    s.crystals = [CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX];
-    s.coreHp = CORE_HP_MAX;
-    s.floorPhase = 'SAFE';
-    s.floorTimer = 3.8;
-    s.shots = [];
-    s.foeBolts = [];
-    s.pendingSparks = [];
-    s.pendingShockwaves = [];
-    setStatus('PLAYING');
-    startBgm(6);
-  }, []);
+  const startGame = useCallback(
+    (tutMode = tutorialRef.current) => {
+      setIsTutorial(tutMode);
+      tutorialRef.current = tutMode;
+      if (tutMode) {
+        setDrills({ jumpPlat: false, breakCrystal: false, hitCore: false });
+      }
+      const maxHp = assistRef.current >= 1 ? 145 : 100;
+      const s = simRef.current;
+      fireHeldRef.current = false;
+      s.status = 'PLAYING';
+      s.px = 0;
+      s.py = 0;
+      s.pz = 9.2;
+      s.vy = 0;
+      s.grounded = true;
+      s.camAngle = 0;
+      s.shake = 0;
+      s.hp = maxHp;
+      s.maxHp = maxHp;
+      s.invuln = 0;
+      s.dashCd = 0;
+      s.dashTimer = 0;
+      s.fireCd = 0;
+      s.turretCd = 1.9;
+      s.turretWarn = 0;
+      s.crystals = [CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX];
+      s.nextCrystalIdx = 0;
+      s.coreHp = CORE_HP_MAX;
+      s.floorPhase = 'SAFE';
+      s.floorTimer = 3.8;
+      s.alertMsg = '';
+      s.alertTimer = 0;
+      s.shots = [];
+      s.foeBolts = [];
+      s.pendingSparks = [];
+      s.pendingShockwaves = [];
+      setStatus('PLAYING');
+      setHud({
+        hp: maxHp,
+        maxHp,
+        nextCrystal: 1,
+        coreHp: CORE_HP_MAX,
+        floorState: 'SAFE',
+        alertMsg: '',
+        onHighGround: false,
+      });
+      startBgm(stageNumber);
+    },
+    [stageNumber],
+  );
 
   const handleToggleTutorial = useCallback(() => {
     const nextTut = !tutorialRef.current;
@@ -171,7 +264,7 @@ export function Stage6Spire3D({
   const triggerJump = useCallback(() => {
     const s = simRef.current;
     if (s.status !== 'PLAYING' || !s.grounded) return;
-    s.vy = assistRef.current >= 2 || tutorialRef.current ? 12.8 : 11.0;
+    s.vy = assistRef.current >= 2 || tutorialRef.current ? 12.8 : 11.4;
     s.grounded = false;
     sfx.dash();
   }, []);
@@ -190,6 +283,13 @@ export function Stage6Spire3D({
     const s = simRef.current;
     if (s.status !== 'PLAYING' || s.fireCd > 0) return;
     s.fireCd = 0.22;
+    const fromHigh = s.py >= 1.0;
+    if (!fromHigh && assistRef.current < 5) {
+      s.alertMsg = 'ต้องขึ้นแท่นสูงก่อน! (0 DMG)';
+      s.alertTimer = 1.3;
+    }
+
+    // Aims at nearest alive crystal so positioning near #1->#2->#3->#4 matters!
     let tx = 0;
     let ty = 3.6;
     let tz = 0;
@@ -220,6 +320,7 @@ export function Stage6Spire3D({
       vy: (dy / len) * spd,
       vz: (dz / len) * spd,
       life: 1.5,
+      fromHigh,
     });
     sfx.shoot();
   }, []);
@@ -304,7 +405,6 @@ export function Stage6Spire3D({
       scene.add(grp);
     });
 
-    // Central Spire Sentinel + Dual Rotating Laser Beams + Crown & Hex Barrier
     const spire = new THREE.Group();
     const spireMetal = new THREE.MeshStandardMaterial({
       map: spireTex.map,
@@ -358,13 +458,20 @@ export function Stage6Spire3D({
     spire.add(spireBase, spireCol, collarRing, spireCore, coreShield, beamMesh, lowBeamMesh);
     scene.add(spire);
 
+    const crystalGeo = new THREE.OctahedronGeometry(0.68, 0);
     const crystalMeshes = Array.from({ length: 4 }, () => {
       const m = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.68, 0),
-        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.15 }),
+        crystalGeo,
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.0 }),
       );
       scene.add(m);
       return m;
+    });
+
+    const crystalSprites = ['#1', '#2', '#3', '#4'].map((label) => {
+      const item = createOrderLabelSprite(label);
+      scene.add(item.sprite);
+      return item;
     });
 
     const playerMesh = buildStrikerUnit(0x22c55e, 0x38bdf8);
@@ -423,6 +530,10 @@ export function Stage6Spire3D({
       if (keysRef.current['KeyQ']) s.camAngle += 2.0 * dt;
       if (keysRef.current['KeyE']) s.camAngle -= 2.0 * dt;
       if (s.shake > 0) s.shake = Math.max(0, s.shake - dt);
+      if (s.alertTimer > 0) {
+        s.alertTimer = Math.max(0, s.alertTimer - dt);
+        if (s.alertTimer === 0) s.alertMsg = '';
+      }
 
       if (s.status === 'PLAYING') {
         if (isTut && s.hp < s.maxHp) s.hp = Math.min(s.maxHp, s.hp + 8 * dt);
@@ -476,7 +587,7 @@ export function Stage6Spire3D({
 
         let supportY = 0;
         for (const p of PLATFORMS) {
-          if (Math.hypot(s.px - p.x, s.pz - p.z) <= p.r + 0.28 && s.py >= p.y - 0.45) {
+          if (Math.hypot(s.px - p.x, s.pz - p.z) <= p.r + 0.3 && s.py >= p.y - 0.48) {
             supportY = p.y;
             break;
           }
@@ -494,7 +605,6 @@ export function Stage6Spire3D({
           s.grounded = false;
         }
 
-        // Floor hazard state machine
         s.floorTimer -= dt;
         if (s.floorTimer <= 0) {
           if (s.floorPhase === 'SAFE') {
@@ -520,14 +630,12 @@ export function Stage6Spire3D({
           sfx.hurt();
         }
 
-        // Dual Rotating Laser Beams
         const crystalsLeft = s.crystals.filter((c) => c > 0).length;
-        s.orbitAngle += (crystalsLeft <= 2 ? 1.15 : 0.88) * dt;
-        s.beamAngle += (crystalsLeft === 0 ? 1.32 : 1.08) * dt;
+        s.orbitAngle += (crystalsLeft <= 2 ? 0.95 : 0.72) * dt;
+        s.beamAngle += (crystalsLeft === 0 ? 1.3 : 1.05) * dt;
         s.lowBeamAngle -= 0.92 * dt;
 
         if (s.invuln <= 0) {
-          // High beam (sweeps platforms at y=2.25)
           if (s.py >= 1.5 && s.py <= 2.9) {
             const dirX = Math.cos(s.beamAngle);
             const dirZ = Math.sin(s.beamAngle);
@@ -540,7 +648,6 @@ export function Stage6Spire3D({
               sfx.hurt();
             }
           }
-          // Low beam (jumpable at y=0.68)
           if (s.py < 1.15 && s.invuln <= 0) {
             const dirX = Math.cos(s.lowBeamAngle);
             const dirZ = Math.sin(s.lowBeamAngle);
@@ -555,7 +662,6 @@ export function Stage6Spire3D({
           }
         }
 
-        // Aimed spire turret bolts with pre-shot cyan spark
         if (s.turretWarn > 0) {
           s.turretWarn -= dt;
           if (s.turretWarn <= 0) {
@@ -565,7 +671,15 @@ export function Stage6Spire3D({
             const dz = s.pz;
             const d = Math.hypot(dx, dy, dz) || 1;
             const bSpd = crystalsLeft === 0 ? 11.2 : 9.2;
-            s.foeBolts.push({ x: 0, y: 3.6, z: 0, vx: (dx / d) * bSpd, vy: (dy / d) * bSpd, vz: (dz / d) * bSpd, life: 2.5 });
+            s.foeBolts.push({
+              x: 0,
+              y: 3.6,
+              z: 0,
+              vx: (dx / d) * bSpd,
+              vy: (dy / d) * bSpd,
+              vz: (dz / d) * bSpd,
+              life: 2.5,
+            });
           }
         } else {
           s.turretCd -= dt;
@@ -592,8 +706,7 @@ export function Stage6Spire3D({
           if (b.life <= 0 || Math.hypot(b.x, b.z) > ARENA_R + 2) s.foeBolts.splice(i, 1);
         }
 
-        // Player shots
-        const hitRad = tier >= 4 || isTut ? 1.48 : 1.08;
+        const hitRad = tier >= 4 || isTut ? 1.48 : 1.12;
         for (let i = s.shots.length - 1; i >= 0; i--) {
           const sh = s.shots[i];
           sh.x += sh.vx * dt;
@@ -607,16 +720,48 @@ export function Stage6Spire3D({
             const cx = Math.cos(a) * 3.8;
             const cz = Math.sin(a) * 3.8;
             if (Math.hypot(sh.x - cx, sh.y - 2.6, sh.z - cz) < hitRad) {
-              s.crystals[c] -= 1;
-              s.pendingSparks.push({ x: cx, y: 2.6, z: cz, color: 0xf97316, count: s.crystals[c] === 0 ? 16 : 6 });
-              if (s.crystals[c] === 0) {
-                sfx.breakStun();
-                shockwaves.spawn(cx, 0.15, cz, 0xf97316, 4.0);
-                if (isTut) {
-                  setDrills((d) => (d.breakCrystal ? d : { ...d, breakCrystal: true }));
-                }
+              if (!sh.fromHigh && tier < 5) {
+                s.alertMsg = 'ต้องขึ้นแท่นสูงก่อน! (0 DMG)';
+                s.alertTimer = 1.4;
+                s.pendingSparks.push({ x: cx, y: 2.6, z: cz, color: 0x94a3b8, count: 4 });
+                sfx.parry();
+              } else if (c !== s.nextCrystalIdx && tier < 5) {
+                // Wrong crystal order -> 0 DMG & Reset to #1!
+                s.crystals = [CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX];
+                s.nextCrystalIdx = 0;
+                s.alertMsg = 'ยิงผิดลำดับ! รีเซ็ตกลับไป #1!';
+                s.alertTimer = 1.8;
+                s.pendingSparks.push({ x: cx, y: 2.6, z: cz, color: 0xef4444, count: 10 });
+                s.pendingShockwaves.push({ x: cx, y: 0.2, z: cz, color: 0xef4444, maxScale: 3.5 });
+                sfx.hurt();
               } else {
-                sfx.hit();
+                s.crystals[c] -= 1;
+                s.pendingSparks.push({
+                  x: cx,
+                  y: 2.6,
+                  z: cz,
+                  color: 0xfacc15,
+                  count: s.crystals[c] <= 0 ? 16 : 6,
+                });
+                if (s.crystals[c] <= 0) {
+                  sfx.breakStun();
+                  shockwaves.spawn(cx, 0.15, cz, 0xf97316, 4.0);
+                  while (s.nextCrystalIdx < 4 && s.crystals[s.nextCrystalIdx] <= 0) {
+                    s.nextCrystalIdx += 1;
+                  }
+                  if (s.nextCrystalIdx >= 4) {
+                    s.alertMsg = 'คริสตัลแตกครบ #1–#4! ยิงแกนกลางได้เลย!';
+                    s.alertTimer = 2.0;
+                  } else {
+                    s.alertMsg = `แตกแล้ว! เป้าหมายถัดไป #${s.nextCrystalIdx + 1}`;
+                    s.alertTimer = 1.3;
+                  }
+                  if (isTut) {
+                    setDrills((d) => (d.breakCrystal ? d : { ...d, breakCrystal: true }));
+                  }
+                } else {
+                  sfx.hit();
+                }
               }
               s.shots.splice(i, 1);
               hit = true;
@@ -624,27 +769,38 @@ export function Stage6Spire3D({
             }
           }
           if (hit) continue;
-          if (crystalsLeft === 0 && Math.hypot(sh.x, sh.y - 3.6, sh.z) < 1.5) {
-            s.coreHp = Math.max(0, s.coreHp - (tier >= 5 ? 2 : 1));
-            s.pendingSparks.push({ x: 0, y: 3.6, z: 0, color: 0x34d399, count: 10 });
-            if (isTut) {
-              setDrills((d) => (d.hitCore ? d : { ...d, hitCore: true }));
-            }
-            sfx.hit();
-            s.shots.splice(i, 1);
-            if (s.coreHp <= 0) {
+
+          if (crystalsLeft === 0 && Math.hypot(sh.x, sh.y - 3.6, sh.z) < 1.55) {
+            if (!sh.fromHigh && tier < 5) {
+              s.alertMsg = 'ต้องขึ้นแท่นสูงก่อน! (0 DMG)';
+              s.alertTimer = 1.4;
+              s.pendingSparks.push({ x: 0, y: 3.6, z: 0, color: 0x94a3b8, count: 5 });
+              sfx.parry();
+            } else {
+              const coreDmg = !sh.fromHigh && tier >= 5 ? 1 : tier >= 5 ? 2 : 1;
+              s.coreHp = Math.max(0, s.coreHp - coreDmg);
+              s.pendingSparks.push({ x: 0, y: 3.6, z: 0, color: 0x34d399, count: 10 });
               if (isTut) {
-                s.crystals = [CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX];
-                s.coreHp = CORE_HP_MAX;
-                shockwaves.spawn(0, 0.2, 0, 0x38bdf8, 7.0);
-                sfx.win();
-              } else {
-                s.status = 'WON';
-                setStatus('WON');
-                stopBgm();
-                sfx.win();
+                setDrills((d) => (d.hitCore ? d : { ...d, hitCore: true }));
+              }
+              sfx.hit();
+              if (s.coreHp <= 0) {
+                if (isTut) {
+                  s.crystals = [CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX, CRYSTAL_HP_MAX];
+                  s.nextCrystalIdx = 0;
+                  s.coreHp = CORE_HP_MAX;
+                  shockwaves.spawn(0, 0.2, 0, 0x38bdf8, 7.0);
+                  sfx.win();
+                } else {
+                  fireHeldRef.current = false;
+                  s.status = 'WON';
+                  setStatus('WON');
+                  stopBgm();
+                  sfx.win();
+                }
               }
             }
+            s.shots.splice(i, 1);
             continue;
           }
           if (sh.life <= 0) s.shots.splice(i, 1);
@@ -655,6 +811,7 @@ export function Stage6Spire3D({
             s.hp = s.maxHp;
             s.invuln = 1.0;
           } else {
+            fireHeldRef.current = false;
             s.status = 'LOST';
             setStatus('LOST');
             stopBgm();
@@ -662,7 +819,6 @@ export function Stage6Spire3D({
         }
       }
 
-      // Visual sync
       playerMesh.position.set(s.px, s.py, s.pz);
       playerMesh.rotation.y = s.pYaw;
 
@@ -696,13 +852,25 @@ export function Stage6Spire3D({
       const crystalsLeft = s.crystals.filter((c) => c > 0).length;
       crystalMeshes.forEach((m, idx) => {
         const chp = s.crystals[idx];
+        const isCurrent = idx === s.nextCrystalIdx;
         m.visible = chp > 0;
+        crystalSprites[idx].sprite.visible = chp > 0;
         if (chp > 0) {
-          const sc = 0.65 + (chp / CRYSTAL_HP_MAX) * 0.45;
+          const baseScale = isCurrent ? 0.95 + Math.sin(now * 0.009) * 0.14 : 0.72;
+          const sc = baseScale * (0.65 + (chp / CRYSTAL_HP_MAX) * 0.4);
           m.scale.set(sc, sc, sc);
+          const cMat = m.material as THREE.MeshStandardMaterial;
+          cMat.color.setHex(isCurrent ? 0xfacc15 : 0xf97316);
+          cMat.emissive.setHex(isCurrent ? 0xf59e0b : 0x7c2d12);
+          cMat.emissiveIntensity = isCurrent ? 1.5 : 0.55;
           const a = s.orbitAngle + (idx * Math.PI) / 2;
-          m.position.set(Math.cos(a) * 3.8, 2.6 + Math.sin(now * 0.004 + idx) * 0.25, Math.sin(a) * 3.8);
-          m.rotation.y += 2.3 * dt;
+          const cy = 2.6 + Math.sin(now * 0.004 + idx) * 0.25;
+          const cx = Math.cos(a) * 3.8;
+          const cz = Math.sin(a) * 3.8;
+          m.position.set(cx, cy, cz);
+          m.rotation.y += (isCurrent ? 3.2 : 1.8) * dt;
+          crystalSprites[idx].sprite.position.set(cx, cy + 1.1, cz);
+          crystalSprites[idx].sprite.scale.set(isCurrent ? 1.5 : 1.05, isCurrent ? 1.0 : 0.72, 1);
         }
       });
       coreShield.visible = crystalsLeft > 0;
@@ -748,9 +916,11 @@ export function Stage6Spire3D({
         setHud({
           hp: Math.ceil(s.hp),
           maxHp: s.maxHp,
-          crystals: crystalsLeft,
+          nextCrystal: Math.min(4, s.nextCrystalIdx + 1),
           coreHp: s.coreHp,
           floorState: s.floorPhase,
+          alertMsg: s.alertMsg,
+          onHighGround: s.py >= 1.0,
         });
       }
 
@@ -776,6 +946,10 @@ export function Stage6Spire3D({
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
+      crystalSprites.forEach((cs) => {
+        cs.texture.dispose();
+        cs.material.dispose();
+      });
       floorTex.dispose();
       pmremEnvTex.dispose();
       disposeComposer();
@@ -784,11 +958,13 @@ export function Stage6Spire3D({
     };
   }, [triggerFire]);
 
+  const crystalsLeftCount = 5 - hud.nextCrystal;
+
   return (
-    <section aria-labelledby="stage6-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage6-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-emerald-400">ด่านที่ 6 จาก 10</span>
+          <span className="text-emerald-400">ด่านที่ {stageNumber} จาก 10</span>
           {isSolved && (
             <>
               <span aria-hidden="true">·</span>
@@ -796,42 +972,44 @@ export function Stage6Spire3D({
             </>
           )}
         </div>
-        <h1 id="stage6-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
-          ด่านที่ 6 · Spire Sentinel
+        <h1
+          id="stage6-title"
+          className="text-lg font-bold tracking-tight text-white sm:text-3xl"
+          style={{ textWrap: 'balance' }}
+        >
+          ด่านที่ {stageNumber} · Spire Sentinel
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          กระโดดขึ้นแท่นสูงเมื่อพื้นเตือนไฟฟ้ารั่ว หลบลำแสงหมุน 2 ระดับ และยิงทำลาย <span className="font-semibold text-orange-300">คริสตัลส้ม 4 ชิ้น</span> ก่อนปิดแกนกลางหอคอย
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          ยืนพื้นเข้า 0 DMG · กระโดดขึ้นแท่นสูงแล้วทำลายคริสตัลเรียง #1 → #4
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          ยืนยิงจากพื้นล่างติดบาเรีย <span className="font-semibold text-zinc-200">0 DMG</span>! ต้อง{' '}
+          <span className="font-semibold text-sky-300">กระโดดขึ้นแท่นสูง (py ≥ 1.0)</span> แล้วทำลายคริสตัลตามลำดับ{' '}
+          <span className="font-semibold text-amber-300">#1 → #2 → #3 → #4</span> (ผิดลำดับรีเซ็ต!)
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={6}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
-          tipText="เข้าโหมด Tutorial เพื่อฝึกกระโดดขึ้นแท่นสูงและทำลายคริสตัลรอบหอคอย"
+          tipText="เข้าโหมด Tutorial เพื่อฝึกกระโดดขึ้นแท่นสูงและไล่ยิงคริสตัล #1 → #4"
           drills={[
             { label: 'กระโดดขึ้นแท่นสูง (Space)', done: drills.jumpPlat },
-            { label: 'ยิงคริสตัลส้มแตก 1 ชิ้น', done: drills.breakCrystal },
-            { label: 'ยิงแกนกลางหลังคริสตัลหมด', done: drills.hitCore },
+            { label: 'ยิงคริสตัล #1 แตกจากบนแท่น', done: drills.breakCrystal },
+            { label: 'ยิงแกนกลางหลังครบ #4', done: drills.hitCore },
           ]}
         />
 
-        <div className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3 font-mono text-xs sm:grid-cols-4">
-          <div className="tabular-nums text-emerald-300">HP: {hud.hp}/{hud.maxHp}</div>
-          <div className="tabular-nums text-orange-300">คริสตัล: {hud.crystals}/4</div>
-          <div className="tabular-nums text-sky-300">CORE: {hud.coreHp}/{CORE_HP_MAX}</div>
-          <div className={hud.floorState === 'SHOCK' ? 'text-red-400 font-bold' : hud.floorState === 'WARN' ? 'text-amber-300' : 'text-zinc-400'}>
-            พื้น: {hud.floorState === 'SHOCK' ? 'ไฟฟ้าแรง!' : hud.floorState === 'WARN' ? 'กำลังชาร์จ!' : 'ปกติ'}
-          </div>
-        </div>
-
         <div
-          className="relative h-[330px] sm:h-[420px] w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#070B12] touch-none select-none"
+          className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#070B12] touch-none select-none"
           onPointerDown={(e) => {
             if (status !== 'PLAYING') return;
             dragPtrRef.current = { id: e.pointerId, lastX: e.clientX };
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {}
           }}
           onPointerMove={(e) => {
             if (dragPtrRef.current?.id !== e.pointerId) return;
@@ -846,14 +1024,56 @@ export function Stage6Spire3D({
             if (dragPtrRef.current?.id === e.pointerId) dragPtrRef.current = null;
           }}
         >
-          <div ref={mountRef} className="h-full w-full pointer-events-none" />
-          <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
-            ลากจอเพื่อหมุนกล้อง · Q/E
+          <ArcadeHud
+            playerLabel="STRIKER HP"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText={hud.onHighGround ? 'ON PLATFORM (READY)' : 'GROUND (0 DMG)'}
+            bossLabel="SPIRE CORE"
+            bossHp={hud.coreHp}
+            bossMaxHp={CORE_HP_MAX}
+            bossFillClass="bg-sky-400"
+            bossSubText={
+              hud.nextCrystal <= 4 ? `เป้าหมาย #${hud.nextCrystal} · เหลือ ${crystalsLeftCount}/4` : 'CORE OPEN'
+            }
+            bossSubRatio={hud.nextCrystal <= 4 ? (hud.nextCrystal - 1) / 4 : 1}
+            bossSubFillClass="bg-amber-400"
+            centerBadgeText={
+              hud.alertMsg
+                ? hud.alertMsg
+                : hud.floorState === 'SHOCK'
+                  ? 'FLOOR SHOCK!'
+                  : hud.floorState === 'WARN'
+                    ? 'FLOOR WARN · JUMP!'
+                    : hud.nextCrystal <= 4
+                      ? `ORDER #${hud.nextCrystal}/4`
+                      : 'SHOOT CORE!'
+            }
+            centerBadgeTone={
+              hud.alertMsg || hud.floorState === 'SHOCK' ? 'red' : hud.floorState === 'WARN' ? 'amber' : 'cyan'
+            }
+          />
+
+          <div className="relative h-[38dvh] min-h-[230px] max-h-[340px] sm:h-[420px] sm:max-h-none w-full">
+            <div ref={mountRef} className="h-full w-full pointer-events-none" />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay
+              active={status === 'PLAYING'}
+              subtitle="SPIRE SENTINEL · HIGH-GROUND & ORDER #1→#4"
+            />
+            <div className="pointer-events-none absolute right-2.5 top-2.5 rounded bg-black/60 px-2 py-1 text-[10px] font-mono text-zinc-300">
+              ลากจอหมุนกล้อง · Q/E
+            </div>
           </div>
+
           {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#070B12]/90 p-6 text-center">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#070B12]/90 p-6 text-center">
               <p className="text-lg font-bold text-white">
-                {status === 'WON' ? 'ทำลาย Spire Sentinel สำเร็จ!' : status === 'LOST' ? 'พลังชีวิตหมด ลองใหม่อีกครั้ง' : 'ปีนแท่นสูงพิชิตหอคอย 3D'}
+                {status === 'WON'
+                  ? 'ทำลาย Spire Sentinel สำเร็จ!'
+                  : status === 'LOST'
+                    ? 'พลังชีวิตหมด ลองใหม่อีกครั้ง'
+                    : 'ปีนแท่นสูงยิงเรียงลำดับ #1 → #4'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -862,7 +1082,7 @@ export function Stage6Spire3D({
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
                 >
                   {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                  <span>{status === 'READY' ? 'เริ่มด่าน 6' : 'เล่นอีกครั้ง'}</span>
+                  <span>{status === 'READY' ? `เริ่มด่าน ${stageNumber}` : 'เล่นอีกครั้ง'}</span>
                 </button>
                 <button
                   type="button"
@@ -877,69 +1097,74 @@ export function Stage6Spire3D({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-3.5 sm:px-6">
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/80 bg-[#0B0F15] p-2 sm:px-6 sm:py-4">
           <AnalogJoystick
             mode="2d"
             label="เดินรอบทิศ (WASD)"
             accent="sky"
-            onChange={(v) => { joyRef.current = v; }}
+            onChange={(v) => {
+              joyRef.current = v;
+            }}
           />
 
-          <div className="flex flex-1 min-w-[210px] flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setAutoCam((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-mono cursor-pointer ${
-                  autoCam
-                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
-                    : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                }`}
-              >
-                <Camera className="h-3.5 w-3.5" />
-                <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
-              </button>
-              <div className="flex gap-1.5">
+          <ActionCluster
+            topSlot={
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAutoCam((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                    autoCam
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                  }`}
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>Auto-Cam: {autoCam ? 'ON' : 'OFF'}</span>
+                </button>
                 <TouchActionButton
-                  onHoldChange={(h) => { keysRef.current['KeyQ'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  onHoldChange={(h) => {
+                    keysRef.current['KeyQ'] = h;
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   ↺ Q
                 </TouchActionButton>
                 <TouchActionButton
-                  onHoldChange={(h) => { keysRef.current['KeyE'] = h; }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 cursor-pointer"
+                  onHoldChange={(h) => {
+                    keysRef.current['KeyE'] = h;
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 cursor-pointer"
                 >
                   E ↻
                 </TouchActionButton>
               </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <TouchActionButton
-                onPress={triggerJump}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 text-xs font-semibold text-amber-300 active:bg-amber-500/30 cursor-pointer"
-              >
-                <ArrowUp className="h-4 w-4" />
-                <span>กระโดด</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerDash}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1 rounded-xl border border-sky-500/50 bg-sky-500/15 text-xs font-semibold text-sky-300 active:bg-sky-500/30 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                <span>Dash</span>
-              </TouchActionButton>
-              <TouchActionButton
-                onPress={triggerFire}
-                onHoldChange={(h) => { fireHeldRef.current = h; }}
-                className="inline-flex min-h-[56px] items-center justify-center gap-1 rounded-xl bg-emerald-500 text-xs font-bold text-zinc-950 active:bg-emerald-400 cursor-pointer"
-              >
-                <Crosshair className="h-4 w-4" />
-                <span>ยิงค้าง (J)</span>
-              </TouchActionButton>
-            </div>
-          </div>
+            }
+            primary={{
+              label: 'ยิงค้าง',
+              keyHint: '(J)',
+              icon: <Crosshair className="h-4 w-4 shrink-0" />,
+              onPress: triggerFire,
+              onHoldChange: (h) => {
+                fireHeldRef.current = h;
+              },
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'กระโดด',
+              keyHint: '(Space)',
+              icon: <ArrowUp className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerJump,
+              tone: 'amber',
+            }}
+            bottomLeft={{
+              label: 'Dash',
+              keyHint: '(Shift)',
+              icon: <Zap className="h-3.5 w-3.5 shrink-0" />,
+              onPress: triggerDash,
+              tone: 'sky',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -947,7 +1172,10 @@ export function Stage6Spire3D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm
@@ -957,7 +1185,7 @@ export function Stage6Spire3D({
           revealedCode={revealedCode}
           isSolved={isSolved}
           savedAnswer={savedAnswer}
-          nextLabel="ไปด่านที่ 7"
+          nextLabel={`ไปด่านที่ ${stageNumber + 1}`}
           onSolved={onSolved}
           onGoNext={onGoNext}
         />

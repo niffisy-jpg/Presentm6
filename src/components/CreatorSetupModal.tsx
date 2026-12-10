@@ -22,9 +22,9 @@ interface CreatorSetupModalProps {
 
 const STAGE_LABELS = [
   'ด่าน 1 · Iron Bastion (2D)',
-  'ด่าน 2 · Obsidian Stalker (3D)',
+  'ด่าน 2 · Skyway Interceptor (3D)',
   'ด่าน 3 · Twin Surge (2D)',
-  'ด่าน 4 · Skyway Interceptor (3D)',
+  'ด่าน 4 · Obsidian Stalker (3D)',
   'ด่าน 5 · Prism Tempest (2D)',
   'ด่าน 6 · Spire Sentinel (3D)',
   'ด่าน 7 · Crossfire Duo (2D)',
@@ -35,9 +35,9 @@ const STAGE_LABELS = [
 
 const DEFAULT_PLACEHOLDERS: StageTuple = [
   'BASTION01',
-  'STALKER02',
+  'SKYWAY02',
   'SURGE03',
-  'SKYWAY04',
+  'STALKER04',
   'PRISM05',
   'SPIRE06',
   'DUO07',
@@ -57,18 +57,18 @@ function randomCode(prefix: string): string {
 
 export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps) {
   const [codes, setCodes] = useState<string[]>([...DEFAULT_PLACEHOLDERS]);
-  const [steamKey, setSteamKey] = useState<string>('');
+  const [steamKey, setSteamKey] = useState<string>('YXTW2-45849-Q4DMP');
   const [victoryMessage, setVictoryMessage] = useState<string>(
     'ยินดีด้วย! ผ่านครบทั้ง 10 ด่านแล้ว ขอให้สนุกกับของขวัญข้างล่างนี้เลย!',
   );
-  const [senderTag, setSenderTag] = useState<string>('Game Outside Game · 10-Stage Edition');
+  const [senderTag, setSenderTag] = useState<string>('Take Your Gift · 10-Stage Edition');
 
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedConfig, setGeneratedConfig] = useState<GameConfig | null>(null);
   const [copiedConfig, setCopiedConfig] = useState<boolean>(false);
 
   const handleRandomizeCodes = () => {
-    const prefixes = ['BST', 'STK', 'SRG', 'SKY', 'PRS', 'SPR', 'DUO', 'WIR', 'CRC', 'APX'];
+    const prefixes = ['BST', 'SKY', 'SRG', 'STK', 'PRS', 'SPR', 'DUO', 'WIR', 'CRC', 'APX'];
     setCodes(prefixes.map((p) => randomCode(p)));
     setErrorMsg('');
   };
@@ -97,7 +97,7 @@ export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps)
     const newConfig = generateGameConfigFromCodes(normalized as StageTuple, {
       steamKey: cleanKey,
       victoryMessage: cleanMsg,
-      senderTag: senderTag.trim() || 'Game Outside Game',
+      senderTag: senderTag.trim() || 'Take Your Gift',
     });
     setGeneratedConfig(newConfig);
   };

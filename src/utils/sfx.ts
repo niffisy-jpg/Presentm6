@@ -1,5 +1,6 @@
 let sharedAudioCtx: AudioContext | null = null;
 let sharedNoiseBuf: AudioBuffer | null = null;
+let mobileUnlockInstalled = false;
 
 export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -14,6 +15,33 @@ export function getAudioContext(): AudioContext | null {
     void sharedAudioCtx.resume();
   }
   return sharedAudioCtx;
+}
+
+export function enableMobileAudioUnlock(): void {
+  if (typeof window === 'undefined' || mobileUnlockInstalled) return;
+  mobileUnlockInstalled = true;
+  const unlock = () => {
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // Ignore audio context restrictions
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+  window.addEventListener('touchstart', unlock, { passive: true, once: true });
+}
+
+if (typeof window !== 'undefined') {
+  enableMobileAudioUnlock();
 }
 
 export function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -75,6 +103,47 @@ export const sfx = {
   },
   shoot: () => playTone(640, 0.06, 'square', 0.04, 240),
   pickup: () => playTone(680, 0.09, 'sine', 0.07, 1020),
+  switchFreq: () => {
+    playTone(520, 0.06, 'triangle', 0.07, 780, 0);
+    playTone(880, 0.07, 'sine', 0.05, 1046, 0.04);
+  },
+  overdrive: () => {
+    playTone(587, 0.09, 'triangle', 0.09, 880, 0);
+    playTone(880, 0.11, 'triangle', 0.09, 1175, 0.06);
+    playTone(1175, 0.15, 'sine', 0.08, 1568, 0.12);
+  },
+  technical: () => {
+    playTone(440, 0.08, 'sawtooth', 0.09, 880, 0);
+    playTone(988, 0.14, 'triangle', 0.1, 1480, 0.05);
+    playTone(220, 0.2, 'square', 0.07, 110, 0.08);
+  },
+  ambush: () => {
+    playTone(190, 0.1, 'sawtooth', 0.09, 95, 0);
+    playTone(760, 0.14, 'triangle', 0.1, 1320, 0.04);
+  },
+  allOut: () => {
+    playTone(523, 0.09, 'triangle', 0.1, 784, 0);
+    playTone(659, 0.09, 'triangle', 0.1, 1046, 0.07);
+    playTone(784, 0.12, 'sawtooth', 0.09, 1318, 0.14);
+    playTone(1046, 0.24, 'triangle', 0.11, 1568, 0.21);
+  },
+  negGood: () => {
+    playTone(587, 0.08, 'sine', 0.08, undefined, 0);
+    playTone(784, 0.12, 'triangle', 0.08, undefined, 0.06);
+  },
+  negBad: () => {
+    playTone(300, 0.12, 'sawtooth', 0.08, 180, 0);
+    playTone(210, 0.16, 'sawtooth', 0.08, 130, 0.07);
+  },
+  alertWarn: () => {
+    playTone(820, 0.08, 'square', 0.07, 620, 0);
+    playTone(620, 0.09, 'square', 0.07, 460, 0.08);
+  },
+  finalShot: () => {
+    playTone(150, 0.16, 'sawtooth', 0.11, 55, 0);
+    playTone(880, 0.18, 'triangle', 0.11, 1760, 0.03);
+    playTone(1318, 0.28, 'sine', 0.09, 2093, 0.11);
+  },
 
   // Distinct Enemy Attack Telegraph Warning Chimes
   warnAmber: () => {

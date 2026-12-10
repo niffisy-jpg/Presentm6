@@ -17,6 +17,7 @@ import { VictoryScreen } from './components/VictoryScreen';
 import {
   TOTAL_STAGES,
   VICTORY_VIEW,
+  type AssistTier,
   type GameConfig,
   type GameProgress,
   type StageNumber,
@@ -31,7 +32,7 @@ import {
   parseSaveFileJson,
 } from './utils/crypto';
 
-const PROGRESS_STORAGE_KEY = 'game_outside_game_progress_v5';
+const PROGRESS_STORAGE_KEY = 'game_outside_game_progress_v6';
 
 function loadInitialProgress(): GameProgress {
   try {
@@ -42,17 +43,19 @@ function loadInitialProgress(): GameProgress {
         return {
           unlockedStage: Math.min(VICTORY_VIEW, Math.max(1, parsed.unlockedStage)) as ViewState,
           answers: parsed.answers ?? {},
+          assistsUsed: parsed.assistsUsed ?? {},
         };
       }
     }
   } catch {
     // Ignore corrupted storage
   }
-  return { unlockedStage: 1, answers: {} };
+  return { unlockedStage: 1, answers: {}, assistsUsed: {} };
 }
 
 export default function App() {
   const [config, setConfig] = useState<GameConfig>(() => getActiveConfig());
+  const [customConfigApplied, setCustomConfigApplied] = useState<boolean>(false);
   const [isSetupMode, setIsSetupMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('setup') === 'true';
@@ -97,12 +100,25 @@ export default function App() {
     setProgress((prev) => ({
       unlockedStage: prev.unlockedStage > nextStage ? prev.unlockedStage : nextStage,
       answers: { ...prev.answers, [stage]: answer },
+      assistsUsed: prev.assistsUsed ?? {},
     }));
     setCurrentView(nextStage);
   };
 
+  const handleRecordAssist = (stage: StageNumber, tier: AssistTier) => {
+    if (tier <= 0) return;
+    setProgress((prev) => {
+      const current = prev.assistsUsed?.[stage] ?? 0;
+      if (tier <= current) return prev;
+      return {
+        ...prev,
+        assistsUsed: { ...(prev.assistsUsed ?? {}), [stage]: tier },
+      };
+    });
+  };
+
   const handleResetProgress = () => {
-    const fresh: GameProgress = { unlockedStage: 1, answers: {} };
+    const fresh: GameProgress = { unlockedStage: 1, answers: {}, assistsUsed: {} };
     setProgress(fresh);
     setCurrentView(1);
   };
@@ -113,7 +129,7 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `game-outside-save-stage${progress.unlockedStage}.json`;
+    a.download = `take-your-gift-save-stage${progress.unlockedStage}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -150,6 +166,7 @@ export default function App() {
 
   const handleApplyConfigLive = (newConfig: GameConfig) => {
     setConfig(newConfig);
+    setCustomConfigApplied(true);
     handleResetProgress();
     handleExitSetup();
   };
@@ -177,7 +194,7 @@ export default function App() {
         onExitSetup={handleExitSetup}
       />
 
-      <main className="mx-auto w-full min-w-0 max-w-4xl flex-1 px-3 py-4 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full min-w-0 max-w-4xl flex-1 px-2 py-2 sm:px-6 sm:py-8">
         {!isSetupMode && (
           <>
             <StageNavigator
@@ -207,17 +224,19 @@ export default function App() {
             priorAnswers={getPriorAnswers(1)}
             isSolved={progress.unlockedStage > 1}
             savedAnswer={progress.answers[1]}
+            onAssistUsed={(t) => handleRecordAssist(1, t)}
             onSolved={(ans) => handleStageSolved(1, ans)}
             onGoNext={() => setCurrentView(2)}
           />
         ) : currentView === 2 ? (
-          <Stage2Stalker3D
+          <Stage4Skyway3D
             stageNumber={2}
             stageHash={config.stageHashes[1]}
             rewardCipher={config.stageRewardCiphers[1]}
             priorAnswers={getPriorAnswers(2)}
             isSolved={progress.unlockedStage > 2}
             savedAnswer={progress.answers[2]}
+            onAssistUsed={(t) => handleRecordAssist(2, t)}
             onSolved={(ans) => handleStageSolved(2, ans)}
             onGoNext={() => setCurrentView(3)}
           />
@@ -229,17 +248,19 @@ export default function App() {
             priorAnswers={getPriorAnswers(3)}
             isSolved={progress.unlockedStage > 3}
             savedAnswer={progress.answers[3]}
+            onAssistUsed={(t) => handleRecordAssist(3, t)}
             onSolved={(ans) => handleStageSolved(3, ans)}
             onGoNext={() => setCurrentView(4)}
           />
         ) : currentView === 4 ? (
-          <Stage4Skyway3D
+          <Stage2Stalker3D
             stageNumber={4}
             stageHash={config.stageHashes[3]}
             rewardCipher={config.stageRewardCiphers[3]}
             priorAnswers={getPriorAnswers(4)}
             isSolved={progress.unlockedStage > 4}
             savedAnswer={progress.answers[4]}
+            onAssistUsed={(t) => handleRecordAssist(4, t)}
             onSolved={(ans) => handleStageSolved(4, ans)}
             onGoNext={() => setCurrentView(5)}
           />
@@ -251,6 +272,7 @@ export default function App() {
             priorAnswers={getPriorAnswers(5)}
             isSolved={progress.unlockedStage > 5}
             savedAnswer={progress.answers[5]}
+            onAssistUsed={(t) => handleRecordAssist(5, t)}
             onSolved={(ans) => handleStageSolved(5, ans)}
             onGoNext={() => setCurrentView(6)}
           />
@@ -262,6 +284,7 @@ export default function App() {
             priorAnswers={getPriorAnswers(6)}
             isSolved={progress.unlockedStage > 6}
             savedAnswer={progress.answers[6]}
+            onAssistUsed={(t) => handleRecordAssist(6, t)}
             onSolved={(ans) => handleStageSolved(6, ans)}
             onGoNext={() => setCurrentView(7)}
           />
@@ -273,6 +296,7 @@ export default function App() {
             priorAnswers={getPriorAnswers(7)}
             isSolved={progress.unlockedStage > 7}
             savedAnswer={progress.answers[7]}
+            onAssistUsed={(t) => handleRecordAssist(7, t)}
             onSolved={(ans) => handleStageSolved(7, ans)}
             onGoNext={() => setCurrentView(8)}
           />
@@ -284,6 +308,7 @@ export default function App() {
             priorAnswers={getPriorAnswers(8)}
             isSolved={progress.unlockedStage > 8}
             savedAnswer={progress.answers[8]}
+            onAssistUsed={(t) => handleRecordAssist(8, t)}
             onSolved={(ans) => handleStageSolved(8, ans)}
             onGoNext={() => setCurrentView(9)}
           />
@@ -295,6 +320,7 @@ export default function App() {
             priorAnswers={getPriorAnswers(9)}
             isSolved={progress.unlockedStage > 9}
             savedAnswer={progress.answers[9]}
+            onAssistUsed={(t) => handleRecordAssist(9, t)}
             onSolved={(ans) => handleStageSolved(9, ans)}
             onGoNext={() => setCurrentView(10)}
           />
@@ -306,17 +332,23 @@ export default function App() {
             priorAnswers={getPriorAnswers(10)}
             isSolved={progress.unlockedStage === VICTORY_VIEW}
             savedAnswer={progress.answers[10]}
+            onAssistUsed={(t) => handleRecordAssist(10, t)}
             onSolved={(ans) => handleStageSolved(10, ans)}
             onGoNext={() => setCurrentView(VICTORY_VIEW)}
           />
         ) : (
-          <VictoryScreen payload={victoryPayload} onReset={handleResetProgress} />
+          <VictoryScreen
+            payload={victoryPayload}
+            assistsUsed={progress.assistsUsed}
+            overrideSteamKey={customConfigApplied ? undefined : 'YXTW2-45849-Q4DMP'}
+            onReset={handleResetProgress}
+          />
         )}
       </main>
 
-      <footer className="border-t border-zinc-800/70 py-5 text-center text-xs text-zinc-500">
+      <footer className="border-t border-zinc-800/70 py-4 text-center text-xs text-zinc-500">
         <div className="mx-auto max-w-4xl px-4">
-          Game Outside Game · มินิเกม 10 ด่าน 2D &amp; 3D พร้อมระบบบันทึกเซฟไฟล์
+          Take Your Gift · มินิเกม 10 ด่าน 2D &amp; 3D พร้อมระบบบันทึกเซฟไฟล์
         </div>
       </footer>
     </div>

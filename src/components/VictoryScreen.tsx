@@ -1,10 +1,66 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Gift, Info, RotateCcw, Trophy } from 'lucide-react';
-import { TOTAL_STAGES, type VictoryPayload } from '../types';
+import { TOTAL_STAGES, type AssistTier, type StageNumber, type VictoryPayload } from '../types';
 
 interface VictoryScreenProps {
   payload: VictoryPayload | null;
+  assistsUsed?: Partial<Record<StageNumber, AssistTier>>;
+  overrideSteamKey?: string;
   onReset: () => void;
+}
+
+function computeVictoryRank(assistsUsed?: Partial<Record<StageNumber, AssistTier>>): {
+  grade: string;
+  label: string;
+  totalAssistTiers: number;
+  stagesAssisted: number;
+  badgeStyle: string;
+} {
+  let totalAssistTiers = 0;
+  let stagesAssisted = 0;
+  if (assistsUsed) {
+    for (let i = 1; i <= TOTAL_STAGES; i++) {
+      const val = assistsUsed[i as StageNumber] ?? 0;
+      if (val > 0) {
+        totalAssistTiers += val;
+        stagesAssisted += 1;
+      }
+    }
+  }
+  if (totalAssistTiers === 0) {
+    return {
+      grade: 'S+',
+      label: 'PURE SKILL',
+      totalAssistTiers,
+      stagesAssisted,
+      badgeStyle: 'border-amber-400/70 bg-amber-500/15 text-amber-300',
+    };
+  }
+  if (totalAssistTiers <= 5) {
+    return {
+      grade: 'A',
+      label: 'VETERAN CLEAR',
+      totalAssistTiers,
+      stagesAssisted,
+      badgeStyle: 'border-emerald-400/70 bg-emerald-500/15 text-emerald-300',
+    };
+  }
+  if (totalAssistTiers <= 15) {
+    return {
+      grade: 'B',
+      label: 'TACTICAL CLEAR',
+      totalAssistTiers,
+      stagesAssisted,
+      badgeStyle: 'border-cyan-400/70 bg-cyan-500/15 text-cyan-300',
+    };
+  }
+  return {
+    grade: 'C',
+    label: 'SURVIVOR CLEAR',
+    totalAssistTiers,
+    stagesAssisted,
+    badgeStyle: 'border-zinc-500/70 bg-zinc-800/70 text-zinc-200',
+  };
 }
 
 interface Particle {
@@ -25,9 +81,16 @@ const FIREWORK_COLORS = [
   '#A78BFA',
 ];
 
-export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
+export function VictoryScreen({
+  payload,
+  assistsUsed,
+  overrideSteamKey,
+  onReset,
+}: VictoryScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
+  const rank = computeVictoryRank(assistsUsed);
+  const displaySteamKey = overrideSteamKey || payload?.steamKey || '';
 
   useEffect(() => {
     const prefersReduced =
@@ -106,9 +169,9 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
   }, []);
 
   const handleCopyKey = async () => {
-    if (!payload?.steamKey) return;
+    if (!displaySteamKey) return;
     try {
-      await navigator.clipboard.writeText(payload.steamKey);
+      await navigator.clipboard.writeText(displaySteamKey);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -146,25 +209,41 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
       />
 
       <div className="relative z-10 rounded-xl border border-emerald-500/40 bg-[#10141A] p-6 sm:p-8">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-emerald-400">
-            <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>ผ่านครบ {TOTAL_STAGES} ด่าน</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-zinc-400">ถอดรหัสของขวัญสำเร็จ</span>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-emerald-400">
+              <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>ผ่านครบ {TOTAL_STAGES} ด่าน</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-zinc-400">ถอดรหัสของขวัญสำเร็จ</span>
+            </div>
+
+            <h1
+              id="victory-title"
+              className="text-2xl font-bold tracking-tight text-white sm:text-4xl"
+              style={{ textWrap: 'balance' }}
+            >
+              ยินดีด้วย! คุณผ่านครบทั้ง {TOTAL_STAGES} ด่านแล้ว
+            </h1>
+
+            <p className="text-sm font-mono text-orange-300">
+              {payload.senderTag === 'Game Outside Game'
+                ? 'Take Your Gift'
+                : payload.senderTag || 'Take Your Gift'}
+            </p>
           </div>
 
-          <h1
-            id="victory-title"
-            className="text-2xl font-bold tracking-tight text-white sm:text-4xl"
-            style={{ textWrap: 'balance' }}
+          <div
+            className={`shrink-0 rounded-xl border px-4 py-3 text-center font-mono ${rank.badgeStyle}`}
           >
-            ยินดีด้วย! คุณผ่านครบทั้ง {TOTAL_STAGES} ด่านแล้ว
-          </h1>
-
-          <p className="text-sm font-mono text-orange-300">
-            {payload.senderTag || 'Game Outside Game'}
-          </p>
+            <div className="text-[10px] tracking-widest opacity-85">VICTORY RANK</div>
+            <div className="text-2xl font-extrabold tracking-tight tabular-nums">
+              {rank.grade} · {rank.label}
+            </div>
+            <div className="mt-0.5 text-[11px] opacity-85 tabular-nums">
+              ใช้ตัวช่วยรวม {rank.totalAssistTiers} ขั้น ({rank.stagesAssisted}/{TOTAL_STAGES} ด่าน)
+            </div>
+          </div>
         </div>
 
         <div className="mt-6 rounded-lg border border-zinc-800 bg-[#080A0D] p-5 sm:p-6">
@@ -181,7 +260,7 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
 
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="overflow-x-auto rounded-lg border border-zinc-800 bg-[#10141A] px-4 py-3 font-mono text-lg font-bold tracking-widest text-emerald-300 sm:text-xl">
-              {payload.steamKey}
+              {displaySteamKey}
             </div>
 
             <button

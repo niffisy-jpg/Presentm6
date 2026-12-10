@@ -18,8 +18,9 @@ import {
 } from '../utils/canvas2dVfx';
 import { decryptTextWithChain } from '../utils/crypto';
 import { sfx } from '../utils/sfx';
+import { ArcadeHud, EncounterWarningOverlay } from './ArcadeHud';
 import { DifficultyReducer, type DifficultyTierSpec } from './DifficultyReducer';
-import { AnalogJoystick, TelegraphLegend, TouchActionButton } from './MobileTouchPad';
+import { ActionCluster, AnalogJoystick, TelegraphLegend } from './MobileTouchPad';
 import { StageCodeForm } from './StageCodeForm';
 import { StageTutorialBar } from './StageTutorialBar';
 
@@ -32,11 +33,13 @@ interface StageProps {
   savedAnswer?: string;
   onSolved: (answer: string) => void;
   onGoNext: () => void;
+  onAssistUsed?: (tier: AssistTier) => void;
 }
 
 const W = 720;
 const H = 375;
-const TARGET_CORES = 8;
+const TARGET_CORES = 6;
+const STRIKE_RADIUS = 92;
 
 const ASSIST_TIERS: [
   DifficultyTierSpec,
@@ -45,11 +48,36 @@ const ASSIST_TIERS: [
   DifficultyTierSpec,
   DifficultyTierSpec,
 ] = [
-  { level: 1, title: 'ตัวช่วย 1 · หัวใจเพิ่ม', effectSummary: 'เพิ่มพลังชีวิตเป็น 6 ดวง', hint: 'กดสลิง (Space / ยิงสลิง) เพื่อดึงตัวขึ้นสู่จุดยึดลอยฟ้าด้านบนก่อนตกลงเหว' },
-  { level: 2, title: 'ตัวช่วย 2 · แรงโน้มถ่วงเบา', effectSummary: 'ร่วงช้าลง 25% ทำให้คุมจังหวะกลางอากาศง่ายขึ้น', hint: 'เมื่อตัวพุ่งเข้าใกล้แกนสีเหลืองกลางอากาศ ให้กด Air Strike (J) เพื่อทำลายแกนและเด้งตัวขึ้นต่อ' },
-  { level: 3, title: 'ตัวช่วย 3 · สลิงดึงไกลขึ้น', effectSummary: 'ขยายระยะจับสลิงอัตโนมัติให้กว้างขึ้น', hint: 'สังเกตแถบเตือนสายฟ้าแนวนอนล่างจอ ให้รีบโหนตัวขึ้นสูงก่อนเส้นพลาสมาจะยิง' },
-  { level: 4, title: 'ตัวช่วย 4 · ใบเลื่อยช้าลง', effectSummary: 'ลดความเร็วการเคลื่อนที่ของใบเลื่อยลง 35%', hint: 'โยกจอยซ้าย/ขวาเพื่อคุมทิศทางแกว่งตัวกลางอากาศเข้าหาแกนพลังงานถัดไป' },
-  { level: 5, title: 'ตัวช่วย 5 · กันตกเหวฉุกเฉิน', effectSummary: 'หากตกเหวจะดีดตัวกลับขึ้นอัตโนมัติโดยไม่เสียหัวใจ', hint: 'ทำลายแกนสีเหลืองครบ 8 จุดก็ผ่านด่านทันที' },
+  {
+    level: 1,
+    title: 'ตัวช่วย 1 · เฉลยลำดับแกน & หัวใจเพิ่ม',
+    effectSummary: 'เพิ่มหัวใจเป็น 6 ดวง + เฉลยกฎตีเรียงลำดับ #1→#6',
+    hint: 'แกนมีเกราะล็อก! ต้องโหนสลิงและกด Air Strike (J) ทำลายเรียงตามลำดับ #1 → #2 → #3 → #4 → #5 → #6 เท่านั้น แกนที่เปิดจะมีวงทองสว่าง',
+  },
+  {
+    level: 2,
+    title: 'ตัวช่วย 2 · แรงโน้มถ่วงเบา',
+    effectSummary: 'ร่วงช้าลง 25% ทำให้คุมจังหวะกลางอากาศง่ายขึ้น',
+    hint: 'กดฟาดโดนแกนทองเป้าหมายจะดีดตัวขึ้นสูงกลางอากาศอัตโนมัติ ช่วยให้โหนไปจุดถัดไปง่าย',
+  },
+  {
+    level: 3,
+    title: 'ตัวช่วย 3 · สลิงดึงไกลขึ้น',
+    effectSummary: 'ขยายระยะจับสลิงอัตโนมัติให้กว้างขึ้น',
+    hint: 'สังเกตแถบเตือนสายฟ้าแนวนอนล่างจอ ให้รีบโหนตัวขึ้นสูงก่อนเส้นพลาสมาจะยิง',
+  },
+  {
+    level: 4,
+    title: 'ตัวช่วย 4 · ใบเลื่อยช้าลง',
+    effectSummary: 'ลดความเร็วการเคลื่อนที่ของใบเลื่อยลง 35%',
+    hint: 'หากตกเหวจะเสีย 1 หัวใจและเด้งกลับขึ้นมากลางอากาศให้โหนต่อทันที',
+  },
+  {
+    level: 5,
+    title: 'ตัวช่วย 5 · กันตกเหวฉุกเฉิน',
+    effectSummary: 'ตกเหวไม่เสียหัวใจและดีดตัวกลับขึ้นอัตโนมัติ',
+    hint: 'ไล่ทำลายแกนทองเรียง #1 ถึง #6 ให้ครบก็ผ่านด่านทันที',
+  },
 ];
 
 export function Stage8Wire2D({
@@ -61,6 +89,7 @@ export function Stage8Wire2D({
   savedAnswer,
   onSolved,
   onGoNext,
+  onAssistUsed,
 }: StageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [assistTier, setAssistTier] = useState<AssistTier>(0);
@@ -103,10 +132,10 @@ export function Stage8Wire2D({
     ],
     cores: [] as Array<{ x: number; baseY: number; amp: number; phase: number; alive: boolean }>,
     saws: [
-      { cx: 165, cy: 205, amp: 65, phase: 0 },
-      { cx: 300, cy: 185, amp: 76, phase: 1.5 },
-      { cx: 435, cy: 210, amp: 70, phase: 2.9 },
-      { cx: 565, cy: 185, amp: 68, phase: 0.9 },
+      { cx: 190, cy: 205, amp: 65, phase: 0 },
+      { cx: 330, cy: 185, amp: 74, phase: 1.5 },
+      { cx: 465, cy: 210, amp: 68, phase: 2.9 },
+      { cx: 590, cy: 185, amp: 66, phase: 0.9 },
     ],
     sparks: [] as SparkParticle[],
     rings: [] as ShockwaveRing[],
@@ -130,44 +159,45 @@ export function Stage8Wire2D({
   };
 
   const spawnCores = () => [
-    { x: 130, baseY: 165, amp: 14, phase: 0, alive: true },
-    { x: 210, baseY: 230, amp: 16, phase: 1.1, alive: true },
-    { x: 285, baseY: 145, amp: 14, phase: 2.2, alive: true },
-    { x: 360, baseY: 235, amp: 18, phase: 3.1, alive: true },
-    { x: 435, baseY: 150, amp: 14, phase: 0.7, alive: true },
-    { x: 510, baseY: 230, amp: 18, phase: 1.9, alive: true },
-    { x: 585, baseY: 145, amp: 14, phase: 2.8, alive: true },
-    { x: 655, baseY: 215, amp: 16, phase: 3.7, alive: true },
+    { x: 145, baseY: 165, amp: 14, phase: 0, alive: true },
+    { x: 240, baseY: 225, amp: 16, phase: 1.1, alive: true },
+    { x: 335, baseY: 145, amp: 14, phase: 2.2, alive: true },
+    { x: 435, baseY: 230, amp: 16, phase: 3.1, alive: true },
+    { x: 535, baseY: 150, amp: 14, phase: 0.8, alive: true },
+    { x: 630, baseY: 215, amp: 16, phase: 2.0, alive: true },
   ];
 
-  const startGame = useCallback((tutMode = tutorialRef.current) => {
-    setIsTutorial(tutMode);
-    tutorialRef.current = tutMode;
-    if (tutMode) setDrills({ grappled: false, airStrike: false, swungCross: false });
-    const maxHp = assistRef.current >= 1 ? 6 : 4;
-    const s = simRef.current;
-    s.status = 'PLAYING';
-    s.px = 95;
-    s.py = 175;
-    s.vx = 60;
-    s.vy = -120;
-    s.facing = 1;
-    s.hp = maxHp;
-    s.maxHp = maxHp;
-    s.invuln = 0.7;
-    s.grappleIdx = 0;
-    s.strikeAnim = 0;
-    s.destroyed = 0;
-    s.arcCd = 3.6;
-    s.arcState = 'IDLE';
-    s.cores = spawnCores();
-    s.sparks = [];
-    s.rings = [];
-    s.popups = [];
-    setStatus('PLAYING');
-    setHud({ hp: maxHp, maxHp, destroyed: 0 });
-    startBgm(8);
-  }, []);
+  const startGame = useCallback(
+    (tutMode = tutorialRef.current) => {
+      setIsTutorial(tutMode);
+      tutorialRef.current = tutMode;
+      if (tutMode) setDrills({ grappled: false, airStrike: false, swungCross: false });
+      const maxHp = assistRef.current >= 1 ? 6 : 4;
+      const s = simRef.current;
+      s.status = 'PLAYING';
+      s.px = 95;
+      s.py = 175;
+      s.vx = 60;
+      s.vy = -120;
+      s.facing = 1;
+      s.hp = maxHp;
+      s.maxHp = maxHp;
+      s.invuln = 0.7;
+      s.grappleIdx = 0;
+      s.strikeAnim = 0;
+      s.destroyed = 0;
+      s.arcCd = 3.6;
+      s.arcState = 'IDLE';
+      s.cores = spawnCores();
+      s.sparks = [];
+      s.rings = [];
+      s.popups = [];
+      setStatus('PLAYING');
+      setHud({ hp: maxHp, maxHp, destroyed: 0 });
+      startBgm(stageNumber);
+    },
+    [stageNumber],
+  );
 
   const handleToggleTutorial = useCallback(() => {
     startGame(!tutorialRef.current);
@@ -206,19 +236,53 @@ export function Stage8Wire2D({
     s.strikeAnim = 0.22;
     sfx.slash();
     const now = performance.now();
-    let hitAny = false;
-    for (const c of s.cores) {
-      const cy = c.baseY + Math.sin(now * 0.002 + c.phase) * c.amp;
-      if (c.alive && Math.hypot(c.x - s.px, cy - s.py) <= 74) {
-        c.alive = false;
+
+    const targetIdx = s.destroyed;
+    const targetCore = s.cores[targetIdx];
+    let hitTarget = false;
+    if (targetCore && targetCore.alive) {
+      const cy = targetCore.baseY + Math.sin(now * 0.002 + targetCore.phase) * targetCore.amp;
+      if (Math.hypot(targetCore.x - s.px, cy - s.py) <= STRIKE_RADIUS) {
+        targetCore.alive = false;
         s.destroyed += 1;
-        hitAny = true;
-        pushRing(c.x, cy, '#FACC15', 75);
-        pushSparks(c.x, cy, '#FACC15', 16);
-        s.popups.push({ x: c.x, y: cy - 16, vy: -40, text: `${s.destroyed}/${TARGET_CORES}`, color: '#FACC15', life: 0.75, maxLife: 0.75 });
+        hitTarget = true;
+        pushRing(targetCore.x, cy, '#FACC15', 82);
+        pushSparks(targetCore.x, cy, '#FACC15', 16);
+        s.popups.push({
+          x: targetCore.x,
+          y: cy - 18,
+          vy: -40,
+          text: `#${targetIdx + 1} OK! (${s.destroyed}/${TARGET_CORES})`,
+          color: '#FACC15',
+          life: 0.85,
+          maxLife: 0.85,
+        });
       }
     }
-    if (hitAny) {
+
+    if (!hitTarget) {
+      // Check if player tried hitting a locked out-of-order core
+      for (let i = targetIdx + 1; i < s.cores.length; i++) {
+        const c = s.cores[i];
+        const cy = c.baseY + Math.sin(now * 0.002 + c.phase) * c.amp;
+        if (c.alive && Math.hypot(c.x - s.px, cy - s.py) <= STRIKE_RADIUS) {
+          sfx.parry();
+          pushSparks(c.x, cy, '#94A3B8', 6);
+          s.popups.push({
+            x: c.x,
+            y: cy - 18,
+            vy: -36,
+            text: `LOCKED! ตี #${targetIdx + 1} ก่อน!`,
+            color: '#94A3B8',
+            life: 0.85,
+            maxLife: 0.85,
+          });
+          break;
+        }
+      }
+    }
+
+    if (hitTarget) {
       s.vy = -225;
       s.grappleIdx = -1;
       if (tutorialRef.current) setDrills((d) => (d.airStrike ? d : { ...d, airStrike: true }));
@@ -227,7 +291,15 @@ export function Stage8Wire2D({
         if (tutorialRef.current) {
           s.cores = spawnCores();
           s.destroyed = 0;
-          s.popups.push({ x: W / 2, y: 120, vy: -20, text: 'ฝึกครบ! รีเซ็ตแกนฝึก...', color: '#38BDF8', life: 1.2, maxLife: 1.2 });
+          s.popups.push({
+            x: W / 2,
+            y: 120,
+            vy: -20,
+            text: 'ฝึกครบ #1–#6! รีเซ็ตแกนฝึก...',
+            color: '#38BDF8',
+            life: 1.2,
+            maxLife: 1.2,
+          });
           sfx.win();
         } else {
           s.status = 'WON';
@@ -272,17 +344,32 @@ export function Stage8Wire2D({
     let last = performance.now();
     let hudAccum = 0;
 
-    const handleFailSafeDrop = () => {
+    const handleFailSafeDrop = (lostHeart: boolean) => {
       const s = simRef.current;
-      s.py = 160;
+      s.py = 165;
       s.vx = 0;
-      s.vy = -125;
-      s.grappleIdx = 0;
-      s.invuln = 0.85;
-      if (tutorialRef.current) {
-        s.hp = s.maxHp;
-        s.popups.push({ x: s.px, y: s.py - 20, vy: -30, text: 'โหมดฝึก: ดึงตัวกลับ!', color: '#38BDF8', life: 0.9, maxLife: 0.9 });
-      }
+      s.vy = -215;
+      let nearest = 0;
+      let bestD = Infinity;
+      s.anchors.forEach((a, i) => {
+        const d = Math.abs(a.x - s.px);
+        if (d < bestD) {
+          bestD = d;
+          nearest = i;
+        }
+      });
+      s.grappleIdx = nearest;
+      s.invuln = 0.95;
+      pushRing(s.px, s.py, lostHeart ? '#EF4444' : '#38BDF8', 65);
+      s.popups.push({
+        x: s.px,
+        y: s.py - 22,
+        vy: -32,
+        text: lostHeart ? '-1 LIFE · BOUNCE UP!' : 'SAFE BOUNCE!',
+        color: lostHeart ? '#EF4444' : '#38BDF8',
+        life: 0.9,
+        maxLife: 0.9,
+      });
     };
 
     const tick = (now: number) => {
@@ -336,7 +423,7 @@ export function Stage8Wire2D({
 
         if (s.py > H - 22) {
           if (tier >= 5 || isTut) {
-            handleFailSafeDrop();
+            handleFailSafeDrop(false);
           } else {
             s.hp -= 1;
             sfx.hurt();
@@ -345,7 +432,7 @@ export function Stage8Wire2D({
               setStatus('LOST');
               stopBgm();
             } else {
-              handleFailSafeDrop();
+              handleFailSafeDrop(true);
             }
           }
         }
@@ -373,7 +460,11 @@ export function Stage8Wire2D({
             s.invuln = 0.85;
             s.vy = -190;
             sfx.hurt();
-            if (s.hp <= 0) { s.status = 'LOST'; setStatus('LOST'); stopBgm(); }
+            if (s.hp <= 0) {
+              s.status = 'LOST';
+              setStatus('LOST');
+              stopBgm();
+            }
           }
           if (s.arcTimer <= 0) s.arcState = 'IDLE';
         }
@@ -399,7 +490,6 @@ export function Stage8Wire2D({
       // Draw
       drawCyberBackdrop(ctx, W, H, now, '#38BDF8');
 
-      // Textured upper anchor girder beam + hazard warning trim
       ctx.fillStyle = '#0F172A';
       ctx.fillRect(0, 0, W, 24);
       const haz = getHazardStripePattern(ctx);
@@ -408,7 +498,6 @@ export function Stage8Wire2D({
         ctx.fillRect(0, 20, W, 6);
       }
 
-      // Plasma Abyss Floor
       const abyssGrad = ctx.createLinearGradient(0, H - 36, 0, H);
       abyssGrad.addColorStop(0, 'rgba(239,68,68,0)');
       abyssGrad.addColorStop(1, 'rgba(220,38,38,0.68)');
@@ -423,7 +512,10 @@ export function Stage8Wire2D({
           ctx.strokeStyle = 'rgba(239,68,68,0.85)';
           ctx.setLineDash([10, 6]);
           ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.moveTo(0, s.arcY); ctx.lineTo(W, s.arcY); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, s.arcY);
+          ctx.lineTo(W, s.arcY);
+          ctx.stroke();
           ctx.restore();
           const prog = 1 - s.arcTimer / 1.1;
           drawTelegraphSpark(ctx, 26, s.arcY, 'red', prog, 28);
@@ -445,18 +537,30 @@ export function Stage8Wire2D({
         const maxR = tier >= 3 || isTut ? 305 : 225;
         s.anchors.forEach((a, i) => {
           const d = Math.hypot(a.x - s.px, a.y - s.py);
-          if (d < maxR && d < bestD) { bestD = d; nearestIdx = i; }
+          if (d < maxR && d < bestD) {
+            bestD = d;
+            nearestIdx = i;
+          }
         });
       }
 
-      // Anchors with ceiling suspension struts
       s.anchors.forEach((a, i) => {
         ctx.strokeStyle = '#334155';
         ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(a.x, 22); ctx.lineTo(a.x, a.y); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(a.x, 22);
+        ctx.lineTo(a.x, a.y);
+        ctx.stroke();
         const hooked = s.grappleIdx === i;
         const targetable = nearestIdx === i;
-        drawGlowOrb(ctx, a.x, a.y, hooked ? 10 : 8, hooked ? '#38BDF8' : targetable ? '#4ADE80' : '#475569', hooked ? '#7DD3FC' : '#38BDF8');
+        drawGlowOrb(
+          ctx,
+          a.x,
+          a.y,
+          hooked ? 10 : 8,
+          hooked ? '#38BDF8' : targetable ? '#4ADE80' : '#475569',
+          hooked ? '#7DD3FC' : '#38BDF8',
+        );
       });
 
       if (s.grappleIdx >= 0) {
@@ -465,26 +569,53 @@ export function Stage8Wire2D({
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = '#38BDF8';
         ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(s.px, s.py - 16); ctx.lineTo(a.x, a.y); ctx.stroke();
-        ctx.restore();
-      }
-
-      // Armored Drone Cores
-      for (const c of s.cores) {
-        if (!c.alive) continue;
-        const cy = c.baseY + Math.sin(now * 0.002 + c.phase) * c.amp;
-        ctx.save();
-        ctx.translate(c.x, cy);
-        ctx.strokeStyle = '#94A3B8';
-        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.moveTo(s.px, s.py - 16);
+        ctx.lineTo(a.x, a.y);
         ctx.stroke();
         ctx.restore();
-        drawGlowOrb(ctx, c.x, cy, 11, '#FACC15', '#FEF08A');
       }
 
-      // Saws
+      // Sequenced Drone Cores #1 -> #6
+      s.cores.forEach((c, idx) => {
+        if (!c.alive) return;
+        const cy = c.baseY + Math.sin(now * 0.002 + c.phase) * c.amp;
+        const isTarget = idx === s.destroyed;
+        ctx.save();
+        ctx.translate(c.x, cy);
+        if (isTarget) {
+          const pulse = 20 + Math.sin(now * 0.01) * 3;
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = '#64748B';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+
+        drawGlowOrb(
+          ctx,
+          c.x,
+          cy,
+          isTarget ? 12 : 9,
+          isTarget ? '#FACC15' : '#475569',
+          isTarget ? '#FEF08A' : '#64748B',
+        );
+
+        ctx.fillStyle = isTarget ? '#FACC15' : '#CBD5E1';
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`#${idx + 1}`, c.x, cy - 23);
+      });
+
       const sawSpd = tier >= 4 || isTut ? 1.55 : 2.5;
       for (const saw of s.saws) {
         const sy = saw.cy + Math.sin(now * 0.001 * sawSpd + saw.phase) * saw.amp;
@@ -507,7 +638,6 @@ export function Stage8Wire2D({
         ctx.restore();
       }
 
-      // Articulated Aerial Striker character (scaled slightly compact for wire swing clarity)
       ctx.save();
       ctx.translate(s.px, s.py + 22);
       ctx.scale(0.75, 0.75);
@@ -525,7 +655,7 @@ export function Stage8Wire2D({
       });
       ctx.restore();
       if (s.strikeAnim > 0) {
-        drawSlashArc(ctx, s.px, s.py, 64, 0, Math.PI * 2, '#FACC15', 7);
+        drawSlashArc(ctx, s.px, s.py, 78, 0, Math.PI * 2, '#FACC15', 7);
       }
 
       s.rings = updateAndDrawShockwaves(ctx, s.rings, dt);
@@ -546,13 +676,13 @@ export function Stage8Wire2D({
       window.cancelAnimationFrame(raf);
       stopBgm();
     };
-  }, []);
+  }, [stageNumber]);
 
   return (
-    <section aria-labelledby="stage8-title" className="space-y-6">
-      <div className="space-y-2">
+    <section aria-labelledby="stage8-title" className="space-y-2.5 sm:space-y-6">
+      <div className="space-y-1 sm:space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400">
-          <span className="text-emerald-400">ด่านที่ 8 จาก 10</span>
+          <span className="text-emerald-400">ด่านที่ {stageNumber} จาก 10</span>
           {isSolved && (
             <>
               <span aria-hidden="true">·</span>
@@ -560,38 +690,78 @@ export function Stage8Wire2D({
             </>
           )}
         </div>
-        <h1 id="stage8-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl" style={{ textWrap: 'balance' }}>
-          ด่านที่ 8 · Tempest Wire
+        <h1
+          id="stage8-title"
+          className="text-lg font-bold tracking-tight text-white sm:text-3xl"
+          style={{ textWrap: 'balance' }}
+        >
+          ด่านที่ {stageNumber} · Tempest Wire
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          โหนสลิงกลางอากาศเหนือเหว หลบใบเลื่อยสีแดงและลำแสงพลาสมา แล้วกด <span className="font-semibold text-amber-300">Air Strike (J)</span> ฟาดทำลาย <span className="font-semibold text-yellow-300">แกนทองคำทั้ง {TARGET_CORES} จุด</span>
+        <p className="text-[11px] leading-snug text-zinc-400 sm:hidden">
+          โหนสลิงกลางอากาศ · กด Air Strike ทำลายแกนทองเรียง #1 → #6
+        </p>
+        <p className="hidden sm:block max-w-2xl text-sm leading-relaxed text-zinc-300">
+          โหนสลิงกลางอากาศเหนือเหว แล้วกด <span className="font-semibold text-amber-300">Air Strike (J)</span>{' '}
+          ทำลายแกนทองเรียงตามลำดับ <span className="font-semibold text-yellow-300">#1 → #2 → #3 → #4 → #5 → #6</span> (แกนอื่นถูกล็อก 0 DMG!)
         </p>
       </div>
 
-      <div className="space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6">
+      <div className="space-y-2 sm:space-y-4 rounded-xl border border-zinc-800 bg-[#10141A] p-2.5 sm:p-6">
         <StageTutorialBar
-          stageNumber={8}
+          stageNumber={stageNumber}
           isTutorial={isTutorial}
           onToggleTutorial={handleToggleTutorial}
-          tipText="เข้าฝึกโหนสลิงและกด Air Strike ทำลายแกนโดยไม่ตกตายได้ตลอดเวลา"
+          tipText="เข้าฝึกโหนสลิงและกด Air Strike เรียงลำดับ #1 → #6"
           drills={[
             { label: 'ยิง/โหนสลิง (Space)', done: drills.grappled },
-            { label: 'ฟาดแกนกลางอากาศ (J)', done: drills.airStrike },
+            { label: 'ฟาดแกนเป้าหมาย (J)', done: drills.airStrike },
             { label: 'เหวี่ยงตัวข้ามกลางสนาม', done: drills.swungCross },
           ]}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] px-4 py-2.5 font-mono text-xs">
-          <span className="tabular-nums text-emerald-300">LIFE: {hud.hp}/{hud.maxHp}</span>
-          <span className="tabular-nums text-yellow-300">แกนที่ทำลาย: {hud.destroyed}/{TARGET_CORES}</span>
-        </div>
-
         <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-[#070A10]">
-          <canvas ref={canvasRef} width={W} height={H} className="block w-full touch-none select-none" />
+          <ArcadeHud
+            playerLabel="RUNNER LIFE"
+            playerHp={hud.hp}
+            playerMaxHp={hud.maxHp}
+            playerSubText="ตกเหวเสีย 1 ชีวิตและเด้งกลับ"
+            bossLabel="WIRE CORES"
+            bossHp={TARGET_CORES - hud.destroyed}
+            bossMaxHp={TARGET_CORES}
+            bossFillClass="bg-amber-400"
+            bossSubText={
+              hud.destroyed < TARGET_CORES ? `เป้าหมายต่อไป: #${hud.destroyed + 1}` : 'ครบทั้ง 6 จุด!'
+            }
+            bossSubRatio={hud.destroyed / TARGET_CORES}
+            bossSubFillClass="bg-emerald-400"
+            centerBadgeText={
+              hud.destroyed < TARGET_CORES ? `ORDER TARGET #${hud.destroyed + 1}/${TARGET_CORES}` : 'ALL CORES CLEAR!'
+            }
+            centerBadgeTone="amber"
+          />
+
+          <div className="relative">
+            <canvas
+              ref={canvasRef}
+              width={W}
+              height={H}
+              className="block h-[38dvh] min-h-[230px] max-h-[340px] w-full object-contain bg-[#06090F] sm:h-auto sm:max-h-none touch-none select-none"
+            />
+            <div className="crt-overlay" aria-hidden="true" />
+            <EncounterWarningOverlay
+              active={status === 'PLAYING'}
+              subtitle="TEMPEST WIRE · SEQUENCE #1→#6"
+            />
+          </div>
+
           {status !== 'PLAYING' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#070A10]/88 p-6 text-center">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-[#070A10]/88 p-6 text-center">
               <p className="text-lg font-bold text-white">
-                {status === 'WON' ? 'ทำลายแกนกลางอากาศครบแล้ว!' : status === 'LOST' ? 'พลังชีวิตหมด ลองโหนใหม่อีกครั้ง' : 'โหนสลิงฝ่าด่านกลางอากาศ'}
+                {status === 'WON'
+                  ? 'ทำลายแกนเรียง #1–#6 ครบแล้ว!'
+                  : status === 'LOST'
+                    ? 'พลังชีวิตหมด ลองโหนใหม่อีกครั้ง'
+                    : 'โหนสลิงฟาดแกนเรียง #1 → #6'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -600,7 +770,7 @@ export function Stage8Wire2D({
                   className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
                 >
                   {status === 'READY' ? <Play className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
-                  <span>{status === 'READY' ? 'เริ่มด่าน 8' : 'เล่นอีกครั้ง'}</span>
+                  <span>{status === 'READY' ? `เริ่มด่าน ${stageNumber}` : 'เล่นอีกครั้ง'}</span>
                 </button>
                 <button
                   type="button"
@@ -615,30 +785,32 @@ export function Stage8Wire2D({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800/90 bg-[#0B0E14] p-3.5 sm:p-4">
+        <div className="flex items-end justify-between gap-2 sm:gap-4 rounded-xl border border-zinc-800/90 bg-[#0B0E14] p-2 sm:p-4">
           <AnalogJoystick
             mode="horizontal"
             label="เหวี่ยงซ้าย/ขวา"
             accent="emerald"
-            onChange={(v) => { stickXRef.current = v.x; }}
+            onChange={(v) => {
+              stickXRef.current = v.x;
+            }}
           />
 
-          <div className="grid flex-1 min-w-[180px] grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <TouchActionButton
-              onPress={toggleGrapple}
-              className="inline-flex min-h-[58px] items-center justify-center gap-1.5 rounded-xl border border-sky-500/50 bg-sky-500/15 px-3 text-xs font-bold text-sky-300 cursor-pointer"
-            >
-              <Anchor className="h-4 w-4 shrink-0" />
-              <span>ยิง/ปล่อยสลิง <span className="hidden sm:inline">(Space)</span></span>
-            </TouchActionButton>
-            <TouchActionButton
-              onPress={triggerAirStrike}
-              className="inline-flex min-h-[58px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold text-zinc-950 cursor-pointer"
-            >
-              <Sword className="h-4 w-4 shrink-0" />
-              <span>Air Strike <span className="hidden sm:inline">(J)</span></span>
-            </TouchActionButton>
-          </div>
+          <ActionCluster
+            primary={{
+              label: 'Air Strike',
+              keyHint: '(J)',
+              icon: <Sword className="h-4 w-4 shrink-0" />,
+              onPress: triggerAirStrike,
+              tone: 'emerald',
+            }}
+            topRight={{
+              label: 'ยิง/สลิง',
+              keyHint: '(Space)',
+              icon: <Anchor className="h-3.5 w-3.5 shrink-0" />,
+              onPress: toggleGrapple,
+              tone: 'sky',
+            }}
+          />
         </div>
 
         <TelegraphLegend />
@@ -646,7 +818,10 @@ export function Stage8Wire2D({
         <DifficultyReducer
           currentTier={assistTier}
           tiers={ASSIST_TIERS}
-          onUnlockNextTier={(next) => setAssistTier(next)}
+          onUnlockNextTier={(next) => {
+            setAssistTier(next);
+            onAssistUsed?.(next);
+          }}
         />
 
         <StageCodeForm
@@ -656,7 +831,7 @@ export function Stage8Wire2D({
           revealedCode={revealedCode}
           isSolved={isSolved}
           savedAnswer={savedAnswer}
-          nextLabel="ไปด่านที่ 9"
+          nextLabel={`ไปด่านที่ ${stageNumber + 1}`}
           onSolved={onSolved}
           onGoNext={onGoNext}
         />
