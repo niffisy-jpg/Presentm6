@@ -1,19 +1,26 @@
+export type StageNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type ViewState = StageNumber | 11; // 11 = Victory
+export type AssistTier = 0 | 1 | 2 | 3 | 4 | 5;
+
+export const TOTAL_STAGES = 10;
+export const VICTORY_VIEW: ViewState = 11;
+
+export type StageTuple = [
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+  string,
+];
+
 export interface GameConfig {
-  stage1Hash: string;
-  stage1MorseUnits: number[];
-  stage2Hash: string;
-  stage2ImageBase64: string;
-  stage3Hash: string;
-  stage3RewardCipher: string;
-  stage4Hash: string;
-  stage4RewardCipher: string;
-  stage5Hash: string;
-  stage5DtmfTones: Array<[number, number]>;
-  stage6Hash: string;
-  stage6BinaryRows: string[];
-  stage7Hash: string;
-  stage7Cipher: string;
-  stage8Hash: string;
+  stageHashes: StageTuple;
+  stageRewardCiphers: StageTuple;
   encryptedVictory: string;
 }
 
@@ -23,12 +30,18 @@ export interface VictoryPayload {
   senderTag: string;
 }
 
-export type StageNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-export type ViewState = StageNumber | 9; // 9 = Victory
-
 export interface GameProgress {
   unlockedStage: ViewState;
   answers: Partial<Record<StageNumber, string>>;
+}
+
+export interface SaveFilePayload {
+  app: 'game-outside-game';
+  version: 3;
+  savedAt: string;
+  unlockedStage: ViewState;
+  answers: Partial<Record<StageNumber, string>>;
+  checksum: string;
 }
 
 declare global {

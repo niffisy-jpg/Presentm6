@@ -1,24 +1,33 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Gauge, ShieldAlert, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Gauge, Lightbulb, ShieldAlert, SlidersHorizontal, Sparkles } from 'lucide-react';
+import type { AssistTier } from '../types';
 
 export interface DifficultyTierSpec {
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4 | 5;
   title: string;
   effectSummary: string;
-  hint?: string;
+  hint: string;
 }
 
 interface DifficultyReducerProps {
-  currentTier: 0 | 1 | 2 | 3;
-  tiers: [DifficultyTierSpec, DifficultyTierSpec, DifficultyTierSpec];
-  onUnlockNextTier: (nextTier: 1 | 2 | 3) => void;
+  currentTier: AssistTier;
+  tiers: [
+    DifficultyTierSpec,
+    DifficultyTierSpec,
+    DifficultyTierSpec,
+    DifficultyTierSpec,
+    DifficultyTierSpec,
+  ];
+  onUnlockNextTier: (nextTier: 1 | 2 | 3 | 4 | 5) => void;
   assistContent?: ReactNode;
 }
 
 const STATUS_BY_LEVEL: Record<number, string> = {
-  1: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 1 แล้ว',
-  2: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 2 แล้ว',
-  3: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 3 (สูงสุด) แล้ว',
+  1: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 1/5 แล้ว',
+  2: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 2/5 แล้ว',
+  3: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 3/5 แล้ว',
+  4: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 4/5 แล้ว',
+  5: 'เปิดใช้คำใบ้และตัวช่วยขั้นที่ 5/5 (สูงสุด) แล้ว',
 };
 
 export function DifficultyReducer({
@@ -29,13 +38,13 @@ export function DifficultyReducer({
 }: DifficultyReducerProps) {
   const [gateOpen, setGateOpen] = useState<boolean>(false);
   const [cooldown, setCooldown] = useState<number>(0);
-  const [needlePos, setNeedlePos] = useState<number>(15);
+  const [needlePos, setNeedlePos] = useState<number>(18);
   const [missCount, setMissCount] = useState<number>(0);
   const [gateFeedback, setGateFeedback] = useState<string>('');
   const dirRef = useRef<number>(1);
 
-  const nextLevel = (currentTier < 3 ? currentTier + 1 : 3) as 1 | 2 | 3;
-  const maxUnlocked = currentTier >= 3;
+  const nextLevel = (currentTier < 5 ? currentTier + 1 : 5) as 1 | 2 | 3 | 4 | 5;
+  const maxUnlocked = currentTier >= 5;
 
   useEffect(() => {
     if (!gateOpen || cooldown <= 0) return;
@@ -45,13 +54,12 @@ export function DifficultyReducer({
     return () => window.clearInterval(id);
   }, [gateOpen, cooldown]);
 
-  // Oscillating Calibration Needle for Difficulty Gate
   useEffect(() => {
     if (!gateOpen) return;
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const speed = prefersReduced ? 0.45 : 1.05 + nextLevel * 0.28;
+    const speed = prefersReduced ? 0.45 : 0.95 + nextLevel * 0.16;
     let raf = 0;
     let last = performance.now();
 
@@ -59,7 +67,7 @@ export function DifficultyReducer({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       setNeedlePos((prev) => {
-        let next = prev + dirRef.current * speed * 90 * dt;
+        let next = prev + dirRef.current * speed * 85 * dt;
         if (next >= 96) {
           next = 96;
           dirRef.current = -1;
@@ -75,7 +83,8 @@ export function DifficultyReducer({
     return () => window.cancelAnimationFrame(raf);
   }, [gateOpen, nextLevel]);
 
-  const zoneWidth = Math.min(40, (nextLevel === 1 ? 28 : nextLevel === 2 ? 22 : 18) + missCount * 4);
+  const baseZone = 34 - nextLevel * 2;
+  const zoneWidth = Math.min(52, baseZone + missCount * 5);
   const zoneStart = 50 - zoneWidth / 2;
   const zoneEnd = 50 + zoneWidth / 2;
 
@@ -85,7 +94,7 @@ export function DifficultyReducer({
       setGateOpen(false);
       return;
     }
-    setCooldown(nextLevel === 1 ? 3 : nextLevel === 2 ? 5 : 7);
+    setCooldown(nextLevel <= 2 ? 2 : nextLevel <= 4 ? 3 : 4);
     setMissCount(0);
     setGateFeedback('');
     setGateOpen(true);
@@ -93,7 +102,7 @@ export function DifficultyReducer({
 
   const handleLockCalibration = () => {
     if (cooldown > 0) {
-      setGateFeedback(`รอระบบเตรียมพร้อมอีก ${cooldown} วินาทีก่อนกดล็อก`);
+      setGateFeedback(`รอเตรียมพร้อมอีก ${cooldown} วินาทีก่อนกดล็อก`);
       return;
     }
     if (needlePos >= zoneStart && needlePos <= zoneEnd) {
@@ -102,15 +111,15 @@ export function DifficultyReducer({
       onUnlockNextTier(nextLevel);
     } else {
       setMissCount((m) => m + 1);
-      setCooldown((c) => c + 2);
-      setGateFeedback('ยังไม่อยู่ในโซนเป้าหมาย เพิ่มเวลา 2 วินาที และขยายโซนให้กว้างขึ้น');
+      setCooldown((c) => c + 1);
+      setGateFeedback('ยังไม่อยู่ในโซนสีส้ม ลองกดใหม่อีกครั้ง (โซนเป้าหมายกว้างขึ้นแล้ว)');
     }
   };
 
   const difficultyLabel =
     currentTier === 0
-      ? 'ระดับปกติ'
-      : `คำใบ้และตัวช่วย: ขั้นที่ ${currentTier}/3`;
+      ? 'ความยากปกติ (0/5)'
+      : `เปิดคำใบ้และตัวช่วยแล้ว ${currentTier}/5`;
 
   return (
     <div className="mt-6 border-t border-zinc-800/80 pt-5">
@@ -128,8 +137,8 @@ export function DifficultyReducer({
           <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             {maxUnlocked
-              ? 'เปิดคำใบ้ครบ 3 ขั้นแล้ว'
-              : `ขอคำใบ้ / ลดความยาก (ขั้น ${nextLevel}/3)`}
+              ? 'เปิดคำใบ้ครบ 5 ขั้นแล้ว'
+              : `ขอคำใบ้ / ลดความยาก (ขั้น ${nextLevel}/5)`}
           </span>
         </button>
 
@@ -139,13 +148,12 @@ export function DifficultyReducer({
         </div>
       </div>
 
-      {/* Interactive Calibration Gate */}
       {gateOpen && !maxUnlocked && (
         <div className="mt-4 space-y-3 rounded-xl border border-orange-500/40 bg-[#080A0D] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
             <span className="inline-flex items-center gap-1.5 text-orange-400">
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>ปลดล็อกคำใบ้และตัวช่วย ขั้น {nextLevel}/3</span>
+              <span>ปลดล็อกคำใบ้และตัวช่วย ขั้นที่ {nextLevel}/5</span>
             </span>
             <span className="tabular-nums text-zinc-300">
               {cooldown > 0 ? `รอเวลา ${cooldown}s` : 'พร้อมกดล็อก'}
@@ -153,17 +161,15 @@ export function DifficultyReducer({
           </div>
 
           <p className="text-xs leading-relaxed text-zinc-300 sm:text-sm">
-            รอเวลาให้ครบแล้วกด{' '}
-            <span className="font-semibold text-white">ล็อกเข็ม</span>{' '}
-            ให้ตรงกับโซนสีส้มตรงกลาง เพื่อเปิด{' '}
+            รอเวลาให้ครบแล้วกด <span className="font-semibold text-white">ล็อกเข็ม</span>{' '}
+            ให้ตรงกับแถบสีส้ม เพื่อเปิด{' '}
             <span className="text-emerald-300">{tiers[nextLevel - 1].title}</span>{' '}
             ({tiers[nextLevel - 1].effectSummary})
           </p>
 
-          {/* Oscillating Target Bar */}
           <div className="relative h-8 w-full overflow-hidden rounded-lg border border-zinc-700 bg-[#10141A]">
             <div
-              className="absolute top-0 bottom-0 bg-orange-500/30 border-x border-orange-400"
+              className="absolute top-0 bottom-0 border-x border-orange-400 bg-orange-500/30"
               style={{ left: `${zoneStart}%`, width: `${zoneWidth}%` }}
             />
             <div
@@ -197,28 +203,26 @@ export function DifficultyReducer({
         </div>
       )}
 
-      {/* Active Hints & Assist Readout */}
       {currentTier > 0 && (
-        <div className="mt-4 space-y-2.5 rounded-xl border border-orange-500/30 bg-[#0D1015] p-4">
+        <div className="mt-4 space-y-3 rounded-xl border border-orange-500/30 bg-[#0D1015] p-4">
           <div className="flex items-center gap-2 text-xs font-mono text-orange-300">
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{STATUS_BY_LEVEL[currentTier]}</span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {tiers.slice(0, currentTier).map((tier) => (
               <div
                 key={tier.level}
-                className="rounded-lg border border-zinc-800 bg-[#080A0D] p-2.5 text-xs space-y-1"
+                className="space-y-1.5 rounded-lg border border-zinc-800 bg-[#080A0D] p-3 text-xs"
               >
                 <div className="font-mono font-semibold text-emerald-400">
                   {tier.title}
                 </div>
                 <div className="text-zinc-300">{tier.effectSummary}</div>
-                {tier.hint && (
-                  <div className="pt-1 border-t border-zinc-800/80 text-orange-200 leading-relaxed">
-                    คำใบ้: {tier.hint}
-                  </div>
-                )}
+                <div className="flex items-start gap-1.5 border-t border-zinc-800/80 pt-1.5 text-orange-200 leading-relaxed">
+                  <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-400" aria-hidden="true" />
+                  <span>คำใบ้ #{tier.level}: {tier.hint}</span>
+                </div>
               </div>
             ))}
           </div>

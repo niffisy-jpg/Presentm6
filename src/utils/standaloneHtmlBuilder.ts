@@ -1,2077 +1,1654 @@
 import type { GameConfig } from '../types';
 
-/**
- * Generates a 100% self-contained single-file index.html containing the user's
- * generated 8-stage encrypted CONFIG, alternating 2D & 3D playable games on
- * every stage, interactive Reflex Calibration Difficulty Reducer (3 tiers),
- * Web Audio Morse & DTMF, Three.js 3D scenes, Fireworks Victory, and Creator Setup Mode (?setup=true).
- */
 export function buildStandaloneHtml(config: GameConfig): string {
-  const safeConfigJson = JSON.stringify(config, null, 2).replace(
-    /<\/script>/gi,
-    '<\\/script>',
-  );
+  const safeJson = JSON.stringify(config, null, 2).replace(/<\//g, '<\\/');
 
   return `<!doctype html>
 <html lang="th" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Game Outside Game — เกมไขปริศนา 2D & 3D</title>
-  <meta name="description" content="เกมอาร์เคดไขปริศนา 2D & 3D ครบ 8 ด่านแนว Game Outside Game พร้อมระบบเข้ารหัส SHA-256 และ AES-256" />
+  <title>Game Outside Game — 10-Stage Arcade</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
   <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.187.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
-      }
-    }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
   </script>
   <style>
-    html {
-      overflow-x: clip;
-      -webkit-tap-highlight-color: transparent;
-    }
+    :root { --bg:#090B0E; --panel:#10141A; --well:#080A0D; --border:#27272A; --green:#22C55E; --orange:#F97316; --sky:#38BDF8; --text:#F4F4F5; --muted:#A1A1AA; }
+    * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
     body {
-      overflow-x: clip;
-      font-family: "IBM Plex Sans Thai", system-ui, sans-serif;
-      background-color: #090B0E;
-      color: #F4F4F5;
-      min-height: 100dvh;
-      background-image:
-        radial-gradient(circle at 50% 0%, rgba(34, 197, 94, 0.06) 0%, transparent 45%),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-        linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-      background-size: 100% 100%, 36px 36px, 36px 36px;
+      min-height:100dvh; background:var(--bg); color:var(--text); font-family:"IBM Plex Sans Thai",sans-serif;
+      background-image:radial-gradient(circle at 50% 0%,rgba(34,197,94,.06) 0%,transparent 45%),linear-gradient(to bottom,rgba(255,255,255,.015) 1px,transparent 1px),linear-gradient(to right,rgba(255,255,255,.015) 1px,transparent 1px);
+      background-size:100% 100%,36px 36px,36px 36px; display:flex; flex-direction:column;
     }
-    .font-mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .mono { font-family:"JetBrains Mono",monospace; }
+    header { position:sticky; top:0; z-index:30; border-bottom:1px solid rgba(39,39,42,.85); background:rgba(9,11,14,.95); }
+    .hdr-in { max-width:960px; margin:0 auto; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .brand { font-weight:700; font-size:16px; color:#fff; display:flex; align-items:center; gap:8px; text-decoration:none; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:46px; padding:8px 14px; border-radius:10px; font-weight:600; font-size:13px; border:1px solid var(--border); background:#18181B; color:#E4E4E7; cursor:pointer; touch-action:none; user-select:none; }
+    .btn:hover:not(:disabled) { border-color:rgba(34,197,94,.6); color:#fff; }
+    .btn:disabled { opacity:.45; cursor:not-allowed; }
+    .btn-primary { background:var(--green); color:#090B0E; border-color:var(--green); }
+    .btn-orange { background:rgba(249,115,22,.16); color:#FDBA74; border-color:rgba(249,115,22,.5); }
+    .btn-sky { background:rgba(56,189,248,.16); color:#7DD3FC; border-color:rgba(56,189,248,.5); }
+    .btn-amber { background:rgba(245,158,11,.16); color:#FCD34D; border-color:rgba(245,158,11,.5); }
+    main { max-width:940px; width:100%; margin:0 auto; padding:18px 14px 42px; flex:1; }
+    .nav-bar { display:flex; gap:6px; overflow-x:auto; padding:6px; border:1px solid var(--border); border-radius:12px; background:#0D1015; margin-bottom:12px; }
+    .nav-tab { min-height:38px; padding:6px 11px; border-radius:8px; font-size:12px; white-space:nowrap; border:1px solid transparent; background:transparent; color:#A1A1AA; cursor:pointer; }
+    .nav-tab.active { border-color:rgba(34,197,94,.6); background:rgba(34,197,94,.15); color:#6EE7B7; font-weight:700; }
+    .nav-tab:disabled { color:#52525B; cursor:not-allowed; }
+    .save-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; border:1px solid var(--border); border-radius:12px; background:#0D1015; margin-bottom:18px; font-size:12px; }
+    .card { border:1px solid var(--border); border-radius:14px; background:var(--panel); padding:18px; }
+    .stage-title { font-size:24px; font-weight:700; color:#fff; margin:6px 0 8px; }
+    .stage-desc { font-size:14px; color:#D4D4D8; line-height:1.65; margin-bottom:14px; }
+    .hud { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--well); font-size:12px; margin-bottom:12px; }
+    .tut-bar { border:1px solid var(--border); border-radius:12px; background:rgba(16,20,26,.85); padding:10px 12px; margin-bottom:10px; transition:border-color .15s,background .15s; }
+    .tut-bar.active { border-color:rgba(56,189,248,.65); background:rgba(8,47,73,.38); }
+    .tut-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .tut-badge { display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:7px; font-size:11px; font-weight:700; border:1px solid #3F3F46; background:#18181B; color:#D4D4D8; }
+    .tut-bar.active .tut-badge { border-color:rgba(56,189,248,.45); background:rgba(56,189,248,.18); color:#7DD3FC; }
+    .tut-drills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(56,189,248,.22); }
+    .tut-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:6px; font-size:11px; border:1px solid #3F3F46; background:#090B0E; color:#D4D4D8; }
+    .tut-pill.done { border-color:rgba(34,197,94,.55); background:rgba(34,197,94,.16); color:#86EFAC; }
+    .viewport { position:relative; width:100%; overflow:hidden; border-radius:12px; border:1px solid var(--border); background:#070A10; touch-action:none; user-select:none; }
+    .viewport canvas { display:block; width:100%; height:auto; touch-action:none; user-select:none; pointer-events:none; }
+    .v3d { height:360px; }
+    .vp-hint { position:absolute; right:10px; top:10px; z-index:3; pointer-events:none; background:rgba(0,0,0,.62); color:#D4D4D8; padding:4px 8px; border-radius:6px; font-size:10px; }
+    .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:rgba(7,10,16,.88); text-align:center; padding:18px; z-index:5; }
+    .ctrl-dock { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-top:12px; padding:12px; border-radius:12px; border:1px solid rgba(39,39,42,.85); background:#0B0F15; }
+    .joy-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; user-select:none; }
+    .joy-pad { position:relative; width:114px; height:114px; border-radius:999px; border:2px solid #3F3F46; background:#0A0E14; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; }
+    .joy-pad.active { border-color:rgba(52,211,153,.75); background:#18181B; }
+    .joy-ring { position:absolute; inset:12px; border-radius:999px; border:1px solid #27272A; pointer-events:none; }
+    .joy-knob { width:44px; height:44px; border-radius:999px; background:#34D399; box-shadow:0 0 14px rgba(52,211,153,.55); pointer-events:none; transition:transform .04s linear; }
+    .ctrl-actions { flex:1; min-width:210px; display:flex; flex-direction:column; gap:8px; }
+    .ctrl-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:8px; }
+    .t-legend { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:8px; padding:8px 12px; border-radius:10px; border:1px solid rgba(39,39,42,.85); background:#080B10; font-size:11px; color:#A1A1AA; }
+    .t-dot { width:10px; height:10px; border-radius:999px; display:inline-block; margin-right:4px; }
+    .code-box { margin-top:16px; border:1px solid rgba(34,197,94,.45); background:rgba(34,197,94,.09); border-radius:12px; padding:14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .answer-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+    .answer-row input { flex:1; min-width:200px; min-height:46px; border-radius:8px; border:1px solid #3F3F46; background:var(--well); padding:8px 12px; color:#fff; font-size:15px; text-transform:uppercase; }
+    .assist-box { margin-top:16px; border-top:1px solid var(--border); padding-top:14px; }
+    .assist-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px; margin-top:10px; }
+    .assist-item { border:1px solid var(--border); border-radius:8px; background:var(--well); padding:10px; font-size:12px; line-height:1.5; }
+    .err { color:#FB923C; font-size:13px; margin-top:8px; }
+    .hidden { display:none !important; }
+    footer { border-top:1px solid rgba(39,39,42,.7); padding:16px; text-align:center; font-size:12px; color:#71717A; }
   </style>
 </head>
-<body class="antialiased overflow-x-clip selection:bg-emerald-500/30 selection:text-emerald-200">
-  <!-- =========================================================
-       CONFIG: นำโค้ดที่ได้จากโหมดผู้สร้าง (?setup=true) มาวางทับตรงนี้ได้เลย
-       ========================================================= -->
-  <script id="game-config">
-    const CONFIG = ${safeConfigJson};
-    window.GAME_CONFIG = CONFIG;
-  </script>
-
-  <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#090B0E]/90 backdrop-blur-md">
-    <div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:gap-8 sm:px-6">
-      <a href="?" class="text-base font-bold tracking-tight text-zinc-100 whitespace-nowrap shrink-0 sm:text-lg">
-        Game Outside Game
-      </a>
-      <nav id="top-nav" class="hidden md:flex items-center gap-6 text-sm font-medium"></nav>
-      <div class="shrink-0">
-        <button id="top-action-btn" type="button" class="min-h-[40px] rounded-lg border border-zinc-800 bg-zinc-900/70 px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-orange-500/50 hover:text-orange-300 whitespace-nowrap cursor-pointer">
-          เริ่มเล่นใหม่
-        </button>
+<body>
+  <header>
+    <div class="hdr-in">
+      <a href="?" class="brand" id="brand-home"><span>&gt;_</span><span>Game Outside Game</span></a>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn btn-sky" id="btn-bgm">เพลง: เปิด</button>
+        <button type="button" class="btn" id="btn-reset">เริ่มเล่นใหม่</button>
       </div>
     </div>
   </header>
 
-  <main id="app-root" class="mx-auto w-full min-w-0 max-w-4xl px-3 py-4 sm:px-6 sm:py-8"></main>
-  <canvas id="fireworks-canvas" class="pointer-events-none fixed inset-0 z-20 hidden h-full w-full"></canvas>
+  <main>
+    <nav class="nav-bar" id="nav-bar"></nav>
+    <div class="save-bar">
+      <div>ความคืบหน้า: <strong class="mono" style="color:#4ADE80" id="save-progress-text">ผ่านแล้ว 0/10 ด่าน</strong> <span id="save-feedback" class="mono"></span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn" id="btn-save-json">บันทึกเซฟ (.json)</button>
+        <button type="button" class="btn btn-orange" id="btn-load-json">โหลดไฟล์เซฟ</button>
+        <input type="file" id="save-file-input" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+    <div id="stage-host"></div>
+  </main>
+
+  <footer>Game Outside Game · มินิเกม 10 ด่าน 2D &amp; 3D พร้อมระบบบันทึกเซฟไฟล์</footer>
+
+  <script id="game-config">
+    const CONFIG = ${safeJson};
+    window.GAME_CONFIG = CONFIG;
+  </script>
 
   <script type="module">
     import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-    function detectSoftwareGl() {
-      const p = document.createElement('canvas').getContext('webgl2');
-      if (!p) return true;
-      const ext = p.getExtension('WEBGL_debug_renderer_info');
-      const gpu = String(p.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : p.RENDERER));
-      p.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    }
+    const STAGE1_REWARD_KEY = 'GAME_OUTSIDE_STAGE_1_KEY';
+    const SAVE_SALT = 'GOG_SAVE_SALT_V3';
+    const STORAGE_KEY = 'gog_standalone_v6';
+    const TOTAL = 10;
+    const VICTORY = 11;
+    const cfg = window.GAME_CONFIG || { stageHashes: [], stageRewardCiphers: [], encryptedVictory: '' };
 
-    function createRenderer(container, onLost) {
-      const isSw = detectSoftwareGl();
-      let r;
+    // Shared Web Audio SFX + 10-track 128-step 6-voice Undertale-inspired Chiptune BGM
+    let audioCtx = null, noiseBuf = null, bgmBus = null, bgmGain = null, bgmMuted = false, bgmStage = null, bgmStep = 0, bgmNext = 0, bgmTimer = null;
+    const getAC = () => {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      if (!audioCtx) audioCtx = new C();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    };
+    const getNB = (ctx) => {
+      if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
+      const len = Math.floor(ctx.sampleRate * 0.25), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      return (noiseBuf = b);
+    };
+    const getBus = (ctx) => {
+      if (bgmBus && bgmGain) return bgmBus;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-16, ctx.currentTime);
+      comp.knee.setValueAtTime(18, ctx.currentTime);
+      comp.ratio.setValueAtTime(4, ctx.currentTime);
+      comp.attack.setValueAtTime(0.004, ctx.currentTime);
+      comp.release.setValueAtTime(0.14, ctx.currentTime);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.88, ctx.currentTime);
+      comp.connect(g); g.connect(ctx.destination);
+      bgmBus = comp; bgmGain = g;
+      return comp;
+    };
+    const tone = (f, dur, type, vol, endF, delay) => {
       try {
-        r = new THREE.WebGLRenderer({ antialias: !isSw, powerPreference: 'high-performance' });
-      } catch {
-        onLost?.();
-        return null;
+        const ctx = getAC(); if (!ctx) return;
+        const t = ctx.currentTime + (delay || 0), o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t);
+        if (endF) o.frequency.exponentialRampToValueAtTime(Math.max(20, endF), t + dur);
+        g.gain.setValueAtTime(vol || 0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+      } catch {}
+    };
+    const sfxWarn = (kind) => {
+      if (kind === 'AMBER') { tone(660, 0.08, 'triangle', 0.08, 880, 0); tone(880, 0.1, 'triangle', 0.07, 1046, 0.06); }
+      else if (kind === 'RED') { tone(540, 0.11, 'sawtooth', 0.09, 220, 0); tone(760, 0.12, 'square', 0.06, 300, 0.05); }
+      else { tone(740, 0.07, 'sine', 0.06, 1180, 0); }
+    };
+    const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const arpBar = (roots, offs) => {
+      const out = [];
+      for (let i = 0; i < 16; i++) {
+        const r = roots[Math.floor(i / 4)] || roots[0];
+        out.push(r <= 0 ? 0 : r + offs[i % offs.length]);
       }
-      r.outputColorSpace = THREE.SRGBColorSpace;
-      r.toneMapping = THREE.ACESFilmicToneMapping;
-      r.toneMappingExposure = 1.1;
-      r.setPixelRatio(isSw ? 1 : Math.min(window.devicePixelRatio, 2));
-      r.shadowMap.enabled = !isSw;
-      const w = container.clientWidth || 640;
-      const h = container.clientHeight || 380;
-      r.setSize(w, h, false);
-      r.domElement.style.display = 'block';
-      r.domElement.style.width = '100%';
-      r.domElement.style.height = '100%';
-      r.domElement.style.touchAction = 'none';
-      r.domElement.style.webkitTouchCallout = 'none';
-      r.domElement.oncontextmenu = (e) => e.preventDefault();
-      container.innerHTML = '';
-      container.appendChild(r.domElement);
-      return { renderer: r, isSw, w, h };
-    }
-
-    function observeResize(container, renderer, camera) {
-      const ro = new ResizeObserver((entries) => {
-        if (!container.isConnected) { ro.disconnect(); return; }
-        const cr = entries[0] && entries[0].contentRect;
-        if (!cr || !cr.width || !cr.height) return;
-        camera.aspect = cr.width / cr.height;
-        camera.updateProjectionMatrix();
-        renderer.setSize(cr.width, cr.height, false);
-      });
-      ro.observe(container);
-      return () => ro.disconnect();
-    }
-
-    function createAfterDraw(renderer, isDisposedFn, setFrameId) {
-      return function afterDraw(cb) {
-        const gl = renderer.getContext();
-        if (typeof gl.fenceSync !== 'function') {
-          setFrameId(setTimeout(cb, 80));
-          return;
-        }
-        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
-        const poll = () => {
-          if (isDisposedFn()) return;
-          if (sync && gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) setFrameId(setTimeout(poll, 5));
-          else { if (sync) gl.deleteSync(sync); setFrameId(setTimeout(cb, 80)); }
-        };
-        setFrameId(setTimeout(poll, 5));
-      };
-    }
-
-    // ========== STAGE 2: 3D SHADOW UV SCANNER ==========
-    window.__MOUNT_UV_3D__ = function (container, opts) {
-      const setup = createRenderer(container, opts.onWebglLost);
-      if (!setup) return () => {};
-      const { renderer, isSw, w, h } = setup;
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x030508);
-      scene.fog = new THREE.FogExp2(0x030508, 0.055);
-      const camera = new THREE.PerspectiveCamera(52, w / h, 0.1, 70);
-      const stopRo = observeResize(container, renderer, camera);
-      camera.position.set(0, 7.2, 10.5);
-      const ambient = new THREE.AmbientLight(0x162230, 0.25);
-      scene.add(ambient);
-
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(17, 17),
-        new THREE.MeshStandardMaterial({ color: 0x070a0f, roughness: 0.85, metalness: 0.2 })
-      );
-      floor.rotation.x = -Math.PI / 2;
-      scene.add(floor);
-      scene.add(new THREE.GridHelper(16.4, 16, 0x1e293b, 0x0f172a));
-      const mkGeo = new THREE.RingGeometry(0.14, 0.24, 3);
-      const mkMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-      [-3.2, -0.4, 2.4].forEach(mz => {
-        const mk = new THREE.Mesh(mkGeo, mkMat);
-        mk.rotation.x = -Math.PI / 2; mk.rotation.z = Math.PI / 2;
-        mk.position.set(0, 0.03, mz); scene.add(mk);
-      });
-
-      // Amplified stego texture visible under UV spotlight
-      const wallCv = document.createElement('canvas');
-      wallCv.width = 800; wallCv.height = 400;
-      const wallTex = new THREE.CanvasTexture(wallCv);
-      wallTex.colorSpace = THREE.SRGBColorSpace;
-      const img = new Image();
-      img.onload = () => {
-        const wCtx = wallCv.getContext('2d');
-        wCtx.drawImage(img, 0, 0, 800, 400);
-        const idata = wCtx.getImageData(0, 0, 800, 400);
-        const d = idata.data;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i] > 0 || d[i+1] > 0 || d[i+2] > 0) {
-            d[i] = 24; d[i+1] = 250; d[i+2] = 155;
-          } else {
-            d[i] = 4; d[i+1] = 6; d[i+2] = 9;
-          }
-        }
-        wCtx.putImageData(idata, 0, 0);
-        wallTex.needsUpdate = true;
-      };
-      img.src = opts.imageBase64;
-
-      const darkWallMat = new THREE.MeshStandardMaterial({ color: 0x090d14, roughness: 0.7 });
-      const stegoWallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.55, metalness: 0.1 });
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(16.4, 3.6, 0.35), [darkWallMat, darkWallMat, darkWallMat, darkWallMat, stegoWallMat, darkWallMat]);
-      backWall.position.set(0, 1.8, -8.2);
-      const lWall = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.6, 16.4), darkWallMat); lWall.position.set(-8.2, 1.8, 0);
-      const rWall = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.6, 16.4), darkWallMat); rWall.position.set(8.2, 1.8, 0);
-      scene.add(backWall, lWall, rWall);
-
-      const drone = new THREE.Group();
-      const dBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.32, 16), new THREE.MeshStandardMaterial({ color: 0x22c55e, metalness: 0.6, roughness: 0.3 }));
-      dBody.position.y = 0.45;
-      const dLens = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.35), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-      dLens.position.set(0, 0.5, -0.42);
-      drone.add(dBody, dLens);
-      scene.add(drone);
-
-      const uvSpot = new THREE.SpotLight(0x38bdf8, 32, 18, Math.PI / 7, 0.45, 1.1);
-      const uvTarget = new THREE.Object3D();
-      scene.add(uvSpot, uvTarget);
-      uvSpot.target = uvTarget;
-
-      const hunters = [
-        { m: new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b })), x: -4.2, z: -2.2, vx: 2.8, vz: 1.9 },
-        { m: new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b })), x: 4.0, z: -3.5, vx: -2.4, vz: 2.4 },
-        { m: new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b })), x: 0, z: 0.8, vx: 3.1, vz: -1.6 }
-      ];
-      hunters.forEach(h => { h.m.position.set(h.x, 0.7, h.z); scene.add(h.m); });
-
-      const st = { status: 'READY', x: 0, z: 5.5, yaw: 0, turnDir: 0, hp: 3, inv: 0, keys: {}, joy: { x: 0, y: 0 } };
-      let dragging = false, lastX = 0;
-      const onDown = (e) => { dragging = true; lastX = e.clientX; };
-      const onMove = (e) => { if (!dragging) return; st.yaw -= (e.clientX - lastX) * 0.008; lastX = e.clientX; };
-      const onUp = () => { dragging = false; };
-      renderer.domElement.addEventListener('pointerdown', onDown);
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-
-      const kd = (e) => { st.keys[e.code] = true; };
-      const ku = (e) => { st.keys[e.code] = false; };
-      window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-
-      let disposed = false, fid = 0;
-      const clock = new THREE.Clock();
-      const afterDraw = createAfterDraw(renderer, () => disposed, id => { fid = id; });
-
-      opts.bindApi({
-        start: () => {
-          const tier = opts.getTier();
-          st.status = 'PLAYING'; st.x = 0; st.z = 5.5; st.yaw = 0; st.turnDir = 0;
-          st.hp = tier >= 2 ? 5 : 3; st.inv = 0.8;
-          opts.onHud(st.hp, tier >= 2 ? 5 : 3, 'PLAYING');
-        },
-        setJoy: (x, y) => { st.joy = { x, y }; },
-        setTurn: (d) => { st.turnDir = d; }
-      });
-
-      function tick() {
-        if (disposed) return;
-        const dt = Math.min(0.05, clock.getDelta());
-        const tier = opts.getTier();
-        ambient.intensity = tier >= 3 ? 2.8 : 0.25;
-        uvSpot.angle = tier >= 1 ? Math.PI / 4 : Math.PI / 7;
-
-        hunters.forEach(hn => {
-          const mul = st.status === 'PLAYING' ? (tier >= 2 ? 0.55 : 1.0) : 0.35;
-          hn.x += hn.vx * mul * dt; hn.z += hn.vz * mul * dt;
-          if (Math.abs(hn.x) > 7.4) hn.vx *= -1;
-          if (Math.abs(hn.z) > 7.4) hn.vz *= -1;
-          hn.m.position.set(hn.x, 0.7, hn.z);
-          hn.m.rotation.y += dt * 2.2;
-        });
-
-        if (st.status === 'PLAYING') {
-          if (st.inv > 0) st.inv = Math.max(0, st.inv - dt);
-          if (st.keys.KeyQ || st.turnDir < 0) st.yaw += dt * 2.2;
-          if (st.keys.KeyE || st.turnDir > 0) st.yaw -= dt * 2.2;
-          let mx = st.joy.x, mz = st.joy.y;
-          if (st.keys.KeyW || st.keys.ArrowUp) mz -= 1;
-          if (st.keys.KeyS || st.keys.ArrowDown) mz += 1;
-          if (st.keys.KeyA || st.keys.ArrowLeft) mx -= 1;
-          if (st.keys.KeyD || st.keys.ArrowRight) mx += 1;
-          const m = Math.hypot(mx, mz);
-          if (m > 1) { mx /= m; mz /= m; }
-          st.x = Math.max(-7.3, Math.min(7.3, st.x + mx * 4.8 * dt));
-          st.z = Math.max(-7.1, Math.min(7.3, st.z + mz * 4.8 * dt));
-
-          if (tier < 3 && st.inv <= 0) {
-            if (hunters.some(h => Math.hypot(h.x - st.x, h.z - st.z) < 0.95)) {
-              st.hp--; st.inv = 1.1;
-              opts.onHud(st.hp, tier >= 2 ? 5 : 3, st.hp <= 0 ? 'LOST' : 'PLAYING');
-              if (st.hp <= 0) st.status = 'LOST';
-            }
-          }
-        }
-
-        drone.position.set(st.x, 0, st.z);
-        drone.rotation.y = st.yaw;
-        uvSpot.position.set(st.x, 0.9, st.z);
-        uvTarget.position.set(st.x - Math.sin(st.yaw) * 8, 1.8, st.z - Math.cos(st.yaw) * 8);
-        camera.position.set(Math.max(-7.6, Math.min(7.6, st.x * 0.45)), 6.8, Math.max(-7.6, Math.min(7.6, st.z + 5.8)));
-        camera.lookAt(st.x * 0.35, 1.3, st.z - 4.5);
-
-        renderer.render(scene, camera);
-        if (isSw) afterDraw(tick); else fid = requestAnimationFrame(tick);
+      return out;
+    };
+    const padBars = (chords) => {
+      const out = [];
+      for (const ch of chords) { out.push(ch); for (let k = 1; k < 16; k++) out.push([]); }
+      return out;
+    };
+    const BGM_TRACKS = {
+      1: { bpm:136, lt:'square', ht:'triangle', bt:'sawtooth',
+        lead:[69,0,72,0,76,0,74,72,71,0,72,74,76,0,69,0,79,0,76,0,74,72,71,0,72,74,76,79,81,0,76,0,81,0,79,76,77,0,76,74,72,0,74,72,71,0,69,0,69,72,76,0,79,0,76,74,76,0,74,72,71,72,76,0,77,0,77,79,81,0,77,0,79,0,79,81,83,0,79,0,76,0,74,72,71,0,72,74,76,79,81,0,83,0,79,0,81,0,81,83,84,0,81,79,77,0,79,77,76,0,72,0,74,76,77,79,81,0,83,0,84,0,83,81,79,0,76,0],
+        harmony:[64,0,69,0,72,0,71,69,67,0,69,71,72,0,64,0,76,0,72,0,71,69,67,0,69,71,72,76,76,0,72,0,76,0,74,72,72,0,72,71,69,0,71,69,68,0,64,0,64,69,72,0,74,0,72,71,72,0,71,69,68,69,71,0,72,0,72,74,77,0,72,0,74,0,74,76,79,0,74,0,72,0,71,69,67,0,69,71,72,74,76,0,79,0,76,0,77,0,77,79,81,0,77,76,74,0,76,74,72,0,69,0,69,72,74,76,77,0,79,0,81,0,79,76,74,0,71,0],
+        bass:[45,0,45,45,52,0,45,0,43,0,43,43,50,0,43,0,41,0,41,41,48,0,41,0,40,0,47,0,52,0,40,0,45,45,57,45,41,41,53,41,43,43,55,43,40,40,52,40,45,45,57,45,43,43,55,43,41,41,53,41,40,47,52,40,41,41,53,41,41,53,41,53,43,43,55,43,43,55,43,55,40,40,52,40,40,52,40,52,45,45,57,45,43,43,55,43,41,41,53,41,41,53,41,53,43,43,55,43,45,45,57,45,50,50,62,50,43,43,55,43,45,0,52,0,40,47,52,0],
+        arp:[].concat(arpBar([57,57,55,55],[0,3,7,12]),arpBar([53,53,52,52],[0,4,7,12]),arpBar([57,53,55,52],[0,3,7,12]),arpBar([57,55,53,52],[0,4,7,12]),arpBar([53,53,55,55],[0,4,7,12]),arpBar([52,52,57,55],[0,3,7,12]),arpBar([53,53,55,57],[0,4,7,12]),arpBar([50,55,57,52],[0,3,7,12])),
+        pad:padBars([[57,60,64],[55,59,62],[53,57,60],[52,56,59],[53,57,60],[55,59,62],[53,57,60],[52,59,64]]),
+        drums:'C.H.S.H.K.KHS.HOK.H.S.H.K.KHS.TTC.H.S.HOK.KHS.HOK.H.S.H.KKSKTTSS' },
+      2: { bpm:142, lt:'sawtooth', ht:'square', bt:'triangle',
+        lead:[62,62,74,0,69,0,68,67,65,0,62,65,67,0,0,0,60,60,72,0,69,0,67,65,64,65,67,69,73,0,69,0,74,0,74,77,76,0,74,72,70,0,69,67,69,0,72,0,74,72,70,69,67,0,65,64,62,65,69,73,74,0,0,0,65,0,69,70,74,0,72,70,69,0,67,65,67,0,69,0,70,0,72,74,77,0,76,74,73,0,76,74,73,69,64,0,74,74,86,0,81,0,80,79,77,0,74,77,79,0,81,0,82,0,81,79,77,0,76,74,73,74,76,79,81,0,74,0],
+        harmony:[57,57,69,0,65,0,64,62,62,0,57,62,64,0,0,0,55,55,67,0,64,0,62,60,61,62,64,65,69,0,64,0,69,0,69,72,72,0,69,67,65,0,64,62,64,0,67,0,69,67,65,64,62,0,60,61,57,62,64,69,69,0,0,0,62,0,65,67,69,0,67,65,64,0,62,60,62,0,64,0,65,0,67,69,72,0,70,69,69,0,73,70,69,64,61,0,69,69,81,0,77,0,76,74,74,0,69,74,76,0,77,0,77,0,77,74,74,0,72,70,69,70,73,76,76,0,69,0],
+        bass:[38,0,50,0,38,0,50,0,38,0,50,0,41,43,45,0,36,0,48,0,36,0,48,0,33,0,45,0,37,0,45,0,38,38,50,38,36,36,48,36,34,34,46,34,33,33,45,33,34,34,46,34,31,31,43,31,33,0,45,0,38,45,50,0,34,34,46,34,36,36,48,36,38,38,50,38,33,33,45,33,34,34,46,34,36,36,48,36,33,45,33,45,37,45,49,45,38,38,50,38,38,38,50,38,34,34,46,34,36,36,48,36,34,34,46,34,31,31,43,31,33,37,45,49,38,0,50,0],
+        arp:[].concat(arpBar([50,50,50,53],[0,3,7,12]),arpBar([48,48,45,49],[0,4,7,12]),arpBar([50,48,46,45],[0,3,7,12]),arpBar([46,43,45,50],[0,4,7,12]),arpBar([46,48,50,45],[0,4,7,12]),arpBar([46,48,45,49],[0,3,7,12]),arpBar([50,50,46,48],[0,3,7,12]),arpBar([46,43,45,50],[0,4,7,12])),
+        pad:padBars([[50,53,57],[48,52,55],[50,53,57],[45,49,52],[46,50,53],[45,49,52],[50,53,57],[45,52,57]]),
+        drums:'C.HKS.H.K.KHS.KHK.HKS.HOK.KHS.TTC.HKS.H.KHHKS.KHK.HKS.H.KKHKTTSS' },
+      3: { bpm:150, lt:'square', ht:'sawtooth', bt:'sawtooth',
+        lead:[64,67,71,76,0,74,71,0,72,71,69,67,66,67,71,0,64,67,71,79,0,78,76,0,74,72,71,69,71,0,76,0,79,0,78,76,74,0,72,71,69,71,72,74,76,0,71,0,72,74,76,79,0,78,76,74,72,71,69,67,66,0,64,0,72,0,76,79,78,0,74,71,72,0,74,76,79,0,76,0,81,0,79,78,76,0,74,72,71,74,76,78,83,0,79,0,76,79,83,88,0,86,83,0,84,83,81,79,78,79,83,0,76,79,83,86,0,84,83,81,79,78,76,74,76,0,83,0],
+        harmony:[59,64,67,71,0,71,67,0,67,67,64,64,63,64,67,0,59,64,67,74,0,74,71,0,71,69,67,64,66,0,71,0,74,0,74,72,71,0,69,67,64,67,69,71,71,0,67,0,67,71,72,74,0,74,72,71,69,67,64,62,63,0,59,0,67,0,72,76,74,0,71,67,67,0,69,72,76,0,72,0,76,0,74,72,71,0,69,67,66,71,72,74,78,0,74,0,71,76,79,83,0,81,79,0,79,78,76,74,74,76,79,0,71,76,79,81,0,79,78,76,74,74,71,71,71,0,79,0],
+        bass:[40,40,52,40,40,52,40,52,48,48,60,48,47,47,59,47,40,40,52,40,43,43,55,43,45,45,57,45,47,51,54,47,43,43,55,43,42,42,54,42,40,40,52,40,47,47,59,47,48,48,60,48,50,50,62,50,45,45,57,45,47,54,59,47,48,48,60,48,50,50,62,50,40,40,52,40,43,43,55,43,45,45,57,45,50,50,62,50,47,47,59,47,47,54,59,47,40,40,52,40,40,52,40,52,48,48,60,48,47,47,59,47,40,40,52,40,45,45,57,45,47,54,59,47,40,47,52,40],
+        arp:[].concat(arpBar([52,52,48,47],[0,3,7,12]),arpBar([52,55,57,59],[0,4,7,12]),arpBar([55,54,52,59],[0,3,7,12]),arpBar([48,50,57,59],[0,4,7,12]),arpBar([48,50,52,55],[0,4,7,12]),arpBar([57,50,59,59],[0,3,7,12]),arpBar([52,52,48,47],[0,3,7,12]),arpBar([52,57,59,52],[0,4,7,12])),
+        pad:padBars([[52,55,59],[48,52,55],[55,59,62],[47,51,54],[48,52,55],[50,54,57],[52,55,59],[47,54,59]]),
+        drums:'CHHKS.HKK.HKS.HOKHHKS.HKK.HKS.TTCHHKS.HKKHHKS.HOKHHKSKHHKKSSTTSS' },
+      4: { bpm:148, lt:'square', ht:'triangle', bt:'triangle',
+        lead:[72,0,75,0,79,0,77,75,74,0,75,77,79,0,72,0,80,0,79,77,75,0,74,72,74,75,77,79,82,0,79,0,84,0,82,80,79,0,75,77,79,0,77,75,74,0,72,0,75,77,79,0,80,79,77,75,74,0,72,74,75,0,79,0,80,0,80,82,84,0,80,0,82,0,82,84,86,0,82,0,79,0,77,75,74,0,75,77,79,80,82,0,83,0,79,0,84,0,87,0,91,0,89,87,86,0,87,89,91,0,84,0,80,0,79,77,75,0,77,79,82,0,83,0,84,0,79,0],
+        harmony:[67,0,72,0,75,0,74,72,70,0,72,74,75,0,67,0,75,0,74,72,70,0,68,67,70,72,74,75,79,0,74,0,79,0,79,75,75,0,72,74,75,0,74,72,71,0,67,0,72,74,75,0,75,74,72,70,68,0,67,68,70,0,74,0,75,0,75,79,80,0,75,0,77,0,77,79,82,0,77,0,75,0,74,72,70,0,72,74,75,77,79,0,79,0,74,0,79,0,84,0,87,0,86,84,82,0,84,86,87,0,79,0,75,0,75,74,72,0,74,75,77,0,79,0,79,0,75,0],
+        bass:[36,48,36,48,36,48,36,48,44,56,44,56,46,58,46,58,44,56,44,56,41,53,41,53,43,55,43,55,43,46,48,55,36,48,36,48,39,51,39,51,41,53,41,53,43,55,43,55,44,56,44,56,46,58,46,58,43,55,43,55,36,43,48,36,44,56,44,56,44,56,44,56,46,58,46,58,46,58,46,58,36,48,36,48,41,53,41,53,43,55,43,55,43,47,50,55,36,48,36,48,36,48,36,48,44,56,44,56,46,58,46,58,44,56,41,53,43,55,43,55,46,58,43,55,36,48,36,0],
+        arp:[].concat(arpBar([60,60,56,58],[0,3,7,12]),arpBar([56,53,55,55],[0,4,7,12]),arpBar([60,63,53,55],[0,3,7,12]),arpBar([56,58,55,60],[0,4,7,12]),arpBar([56,56,58,58],[0,4,7,12]),arpBar([60,53,55,55],[0,3,7,12]),arpBar([60,60,56,58],[0,3,7,12]),arpBar([56,53,55,60],[0,4,7,12])),
+        pad:padBars([[60,63,67],[56,60,63],[58,62,65],[55,59,62],[56,60,63],[58,62,65],[60,63,67],[55,62,67]]),
+        drums:'C.H.S.H.KHK.S.HOK.H.S.H.KHK.S.TTC.H.S.HOKHK.S.HOK.HKS.H.KHK.SSTT' },
+      5: { bpm:156, lt:'square', ht:'square', bt:'triangle',
+        lead:[66,69,73,0,72,73,76,0,74,73,71,69,68,69,73,0,66,73,78,0,77,78,81,0,79,78,76,74,73,71,69,0,78,76,74,73,71,73,74,0,76,74,73,71,69,71,73,0,66,68,69,71,73,74,76,78,81,0,78,0,73,0,69,0,74,0,78,81,0,78,76,74,73,0,76,80,0,78,76,73,71,0,74,78,0,76,74,71,73,74,76,78,80,0,73,0,78,81,85,0,84,85,88,0,86,85,83,81,80,81,85,0,78,81,85,88,0,86,85,83,81,80,78,76,78,0,85,0],
+        harmony:[61,66,69,0,68,69,73,0,71,69,68,66,64,66,69,0,61,69,73,0,73,74,78,0,76,74,73,71,69,68,66,0,73,73,71,69,68,69,71,0,73,71,69,68,66,68,69,0,61,64,66,68,69,71,73,74,78,0,73,0,69,0,66,0,69,0,74,78,0,74,73,71,68,0,73,76,0,74,73,68,66,0,71,74,0,73,71,66,68,71,73,74,76,0,68,0,73,78,81,0,80,81,85,0,83,81,80,78,76,78,81,0,73,78,81,85,0,83,81,80,78,76,73,73,73,0,81,0],
+        bass:[42,0,54,42,42,0,54,42,38,0,50,38,40,0,52,40,42,0,54,42,45,0,57,45,47,0,59,47,49,0,61,49,38,50,38,50,40,52,40,52,45,57,45,57,49,61,49,61,42,54,42,54,47,59,47,59,49,61,49,61,42,49,54,42,38,50,38,50,38,50,38,50,49,61,49,61,49,61,49,61,47,59,47,59,47,59,47,59,49,61,49,61,49,53,56,61,42,54,42,54,42,54,42,54,38,50,38,50,40,52,40,52,42,54,42,54,47,59,47,59,49,56,61,49,42,0,54,0],
+        arp:[].concat(arpBar([54,54,50,52],[0,3,7,12]),arpBar([54,57,59,61],[0,4,7,12]),arpBar([50,52,57,61],[0,4,7,12]),arpBar([54,59,61,54],[0,3,7,12]),arpBar([50,50,61,61],[0,4,7,12]),arpBar([59,59,61,61],[0,3,7,12]),arpBar([54,54,50,52],[0,3,7,12]),arpBar([54,59,61,54],[0,4,7,12])),
+        pad:padBars([[54,57,61],[50,54,57],[50,54,57],[49,53,56],[50,54,57],[59,62,66],[54,57,61],[49,56,61]]),
+        drums:'CHSHKHSHKHSHKHSOKHSHKHSHKHSHKHTTCHS.KHSHKHSHKHSOKHSHKHSHKKSHKSSS' },
+      6: { bpm:140, lt:'sawtooth', ht:'square', bt:'triangle',
+        lead:[67,0,70,74,79,0,77,75,74,0,70,72,74,0,67,0,75,0,77,79,82,0,81,79,77,75,74,72,74,0,79,0,79,0,77,75,74,0,75,74,72,0,70,69,70,0,74,0,75,74,72,70,69,0,67,66,67,70,74,77,79,0,0,0,75,0,79,82,0,81,79,77,75,0,77,79,81,0,77,0,79,0,82,86,0,84,82,81,79,77,75,74,78,0,74,0,79,0,82,86,91,0,89,87,86,0,82,84,86,0,79,0,87,0,89,91,94,0,93,91,89,87,86,84,86,0,91,0],
+        harmony:[62,0,67,70,74,0,72,70,70,0,67,69,70,0,62,0,70,0,72,74,77,0,75,74,72,70,69,67,70,0,74,0,74,0,72,70,70,0,70,69,67,0,65,63,67,0,70,0,70,69,67,65,66,0,62,62,62,67,70,72,74,0,0,0,70,0,75,79,0,77,75,74,72,0,74,75,77,0,74,0,74,0,79,82,0,81,79,77,75,74,72,70,74,0,69,0,74,0,79,82,86,0,84,82,82,0,79,81,82,0,74,0,82,0,84,86,89,0,87,86,84,82,81,79,82,0,86,0],
+        bass:[43,43,55,0,43,43,55,0,39,39,51,0,41,41,53,0,39,39,51,0,41,41,53,0,38,38,50,0,43,46,50,0,43,43,55,43,41,41,53,41,39,39,51,39,38,38,50,38,39,39,51,39,38,38,50,38,43,46,50,55,43,0,55,0,39,39,51,39,41,41,53,41,41,41,53,41,41,53,41,53,43,43,55,43,46,46,58,46,39,39,51,39,38,45,50,38,43,43,55,43,43,43,55,43,39,39,51,39,41,41,53,41,39,39,51,39,41,41,53,41,38,45,50,38,43,0,55,0],
+        arp:[].concat(arpBar([55,55,51,53],[0,3,7,12]),arpBar([51,53,50,55],[0,4,7,12]),arpBar([55,53,51,50],[0,3,7,12]),arpBar([51,50,55,55],[0,4,7,12]),arpBar([51,53,53,53],[0,4,7,12]),arpBar([55,58,51,50],[0,3,7,12]),arpBar([55,55,51,53],[0,3,7,12]),arpBar([51,53,50,55],[0,4,7,12])),
+        pad:padBars([[55,58,62],[51,55,58],[53,57,60],[50,54,57],[51,55,58],[53,57,60],[55,58,62],[50,57,62]]),
+        drums:'C.H.S.KHK.H.S.HOK.H.S.KHK.H.S.TTC.H.S.KHK.HKS.HOK.H.S.KHKKHKTTSS' },
+      7: { bpm:152, lt:'square', ht:'triangle', bt:'triangle',
+        lead:[71,0,74,78,0,76,74,73,71,0,67,69,71,0,74,0,79,0,78,76,74,0,73,71,73,74,76,78,83,0,78,0,83,0,81,79,78,0,76,74,73,74,76,78,79,0,78,0,74,76,78,79,81,0,78,76,74,0,73,71,73,0,78,0,79,0,79,81,83,0,79,0,81,0,81,83,85,0,81,0,78,0,76,74,73,0,74,76,78,81,83,0,85,0,81,0,83,0,86,90,0,88,86,85,83,0,79,81,83,0,86,0,91,0,90,88,86,0,85,83,81,83,85,88,90,0,83,0],
+        harmony:[66,0,71,74,0,73,71,69,66,0,62,64,66,0,71,0,74,0,74,73,71,0,69,66,69,71,73,74,78,0,74,0,78,0,78,74,74,0,73,71,69,71,73,74,74,0,74,0,71,73,74,76,78,0,74,73,71,0,69,66,69,0,73,0,74,0,74,78,79,0,74,0,76,0,76,78,81,0,76,0,74,0,73,71,69,0,71,73,74,76,78,0,81,0,76,0,78,0,83,86,0,85,83,81,78,0,74,76,78,0,83,0,86,0,86,85,83,0,81,78,78,79,81,85,85,0,78,0],
+        bass:[47,59,47,59,43,55,43,55,45,57,45,57,47,59,47,59,43,55,43,55,42,54,42,54,45,57,47,59,42,49,54,42,47,59,47,59,45,57,45,57,43,55,43,55,42,54,42,54,43,55,43,55,45,57,45,57,47,59,42,54,47,54,59,47,43,55,43,55,43,55,43,55,45,57,45,57,45,57,45,57,42,54,42,54,42,54,42,54,47,59,45,57,42,49,54,42,47,59,47,59,43,55,43,55,45,57,45,57,47,59,47,59,43,55,42,54,45,57,45,57,42,49,54,42,47,0,59,0],
+        arp:[].concat(arpBar([59,55,57,59],[0,3,7,12]),arpBar([55,54,57,54],[0,4,7,12]),arpBar([59,57,55,54],[0,3,7,12]),arpBar([55,57,59,59],[0,4,7,12]),arpBar([55,55,57,57],[0,4,7,12]),arpBar([54,54,59,54],[0,3,7,12]),arpBar([59,55,57,59],[0,3,7,12]),arpBar([55,54,57,59],[0,4,7,12])),
+        pad:padBars([[59,62,66],[55,59,62],[57,61,64],[54,58,61],[55,59,62],[57,61,64],[59,62,66],[54,61,66]]),
+        drums:'C.HKS.H.KHHKS.HOK.HKS.H.KHHKS.TTC.HKS.HOKHHKS.HOK.HKS.H.KKHKTTSS' },
+      8: { bpm:154, lt:'square', ht:'square', bt:'triangle',
+        lead:[73,76,80,0,78,76,75,73,71,73,76,0,80,0,76,0,81,0,80,78,76,0,75,73,75,76,78,80,85,0,80,0,85,0,83,81,80,0,78,76,75,76,78,80,81,0,78,0,76,75,73,71,73,75,76,78,80,0,78,0,75,0,73,0,81,0,85,88,0,85,83,81,83,0,85,87,88,0,83,0,85,0,83,81,80,0,78,76,75,78,80,83,87,0,83,0,85,88,92,0,90,88,87,85,83,85,88,0,92,0,88,0,93,0,92,90,88,0,87,85,87,88,90,92,97,0,92,0],
+        harmony:[68,73,76,0,75,73,71,68,66,68,73,0,76,0,73,0,76,0,76,75,73,0,71,68,71,73,75,76,80,0,76,0,80,0,80,76,76,0,75,73,71,73,75,76,76,0,75,0,73,71,68,66,68,71,73,75,76,0,75,0,71,0,68,0,76,0,81,85,0,81,80,76,78,0,80,83,83,0,78,0,80,0,80,76,76,0,75,73,71,75,76,78,83,0,78,0,80,85,88,0,87,85,83,80,78,80,85,0,88,0,85,0,88,0,88,87,85,0,83,80,83,85,87,88,92,0,88,0],
+        bass:[37,49,37,49,40,52,40,52,47,59,47,59,44,56,44,56,45,57,45,57,40,52,40,52,44,56,44,56,37,44,49,37,49,61,49,61,47,59,47,59,45,57,45,57,44,56,44,56,40,52,40,52,45,57,45,57,44,56,44,56,37,49,37,0,45,57,45,57,45,57,45,57,47,59,47,59,47,59,47,59,37,49,37,49,40,52,40,52,44,56,44,56,44,51,56,44,37,49,37,49,40,52,40,52,47,59,47,59,44,56,44,56,45,57,40,52,44,56,44,56,37,44,49,37,49,0,37,0],
+        arp:[].concat(arpBar([61,64,59,56],[0,3,7,12]),arpBar([57,64,56,61],[0,4,7,12]),arpBar([61,59,57,56],[0,3,7,12]),arpBar([64,57,56,61],[0,4,7,12]),arpBar([57,57,59,59],[0,4,7,12]),arpBar([61,64,56,56],[0,3,7,12]),arpBar([61,64,59,56],[0,3,7,12]),arpBar([57,64,56,61],[0,4,7,12])),
+        pad:padBars([[61,64,68],[59,63,66],[57,61,64],[56,60,63],[57,61,64],[59,63,66],[61,64,68],[56,63,68]]),
+        drums:'C.H.S.KHK.HKS.HOK.H.S.KHK.HKS.TTC.H.S.KHK.HKS.HOK.H.S.KHKKHKSSHH' },
+      9: { bpm:158, lt:'square', ht:'sawtooth', bt:'sawtooth',
+        lead:[69,0,69,74,0,76,77,0,76,74,72,74,69,0,0,0,69,0,69,77,0,79,81,0,79,77,76,74,76,0,81,0,86,0,84,82,81,0,79,77,79,0,77,76,74,0,72,0,74,76,77,0,79,77,76,74,76,0,74,72,74,0,81,0,82,0,82,84,86,0,81,0,84,0,84,86,88,0,84,0,86,0,84,82,81,0,79,77,76,77,79,81,85,0,81,0,81,0,81,86,0,88,89,0,88,86,84,86,81,0,0,0,82,0,84,86,89,0,88,86,85,86,88,91,93,0,86,0],
+        harmony:[62,0,62,69,0,72,74,0,72,69,67,69,62,0,0,0,65,0,65,72,0,74,76,0,74,72,70,69,72,0,76,0,81,0,79,77,76,0,74,72,74,0,72,70,69,0,67,0,69,72,74,0,74,72,70,69,72,0,69,67,69,0,76,0,77,0,77,79,81,0,77,0,79,0,79,81,84,0,79,0,81,0,79,77,76,0,74,72,72,74,76,77,81,0,76,0,74,0,74,81,0,84,86,0,84,81,79,81,74,0,0,0,77,0,79,82,86,0,84,82,81,82,85,86,88,0,81,0],
+        bass:[38,38,50,38,41,41,53,41,43,43,55,43,45,45,57,45,46,46,58,46,48,48,60,48,45,45,57,45,38,45,50,38,46,46,58,46,45,45,57,45,43,43,55,43,41,41,53,41,46,46,58,46,48,48,60,48,45,45,57,45,38,45,50,38,46,46,58,46,46,58,46,58,48,48,60,48,48,60,48,60,50,50,62,50,46,46,58,46,45,45,57,45,45,49,52,57,38,38,50,38,41,41,53,41,43,43,55,43,45,45,57,45,46,46,58,46,48,48,60,48,45,52,57,45,38,45,50,38],
+        arp:[].concat(arpBar([50,53,55,57],[0,3,7,12]),arpBar([58,60,57,50],[0,4,7,12]),arpBar([58,57,55,53],[0,3,7,12]),arpBar([58,60,57,50],[0,4,7,12]),arpBar([58,58,60,60],[0,4,7,12]),arpBar([62,58,57,57],[0,3,7,12]),arpBar([50,53,55,57],[0,3,7,12]),arpBar([58,60,57,50],[0,4,7,12])),
+        pad:padBars([[50,53,57],[58,62,65],[55,58,62],[57,61,64],[58,62,65],[60,64,67],[50,53,57],[57,64,69]]),
+        drums:'CHK.S.HKKHK.S.HOKHK.S.HKKHK.S.TTCHK.S.HOKHK.S.HOKHK.S.HKKKHKTTSS' },
+      10: { bpm:164, lt:'square', ht:'sawtooth', bt:'sawtooth',
+        lead:[62,62,74,0,69,0,68,67,65,62,65,67,60,60,74,0,59,59,74,0,69,0,68,67,65,67,69,74,76,77,79,0,81,0,79,77,76,74,73,74,76,0,79,77,76,74,72,0,74,0,77,79,81,0,82,81,79,77,76,74,73,76,81,0,77,0,79,81,86,0,84,81,79,0,81,82,84,0,79,0,77,0,79,81,84,0,82,81,79,77,76,74,76,0,81,0,74,74,86,0,81,0,80,79,77,74,77,79,72,72,86,0,71,71,86,0,81,0,80,79,77,79,81,85,86,0,86,0],
+        harmony:[57,57,69,0,65,0,64,62,62,57,62,64,55,55,69,0,55,55,69,0,65,0,64,62,61,62,64,69,72,74,76,0,77,0,76,74,72,70,69,70,72,0,76,74,72,70,69,0,69,0,74,76,77,0,79,77,76,74,72,70,69,73,76,0,74,0,76,77,81,0,79,77,75,0,77,79,81,0,75,0,74,0,76,77,81,0,79,77,76,74,73,70,73,0,76,0,69,69,81,0,77,0,76,74,74,69,74,76,67,67,81,0,67,67,81,0,77,0,76,74,73,74,77,81,81,0,81,0],
+        bass:[38,38,50,38,38,50,38,50,36,36,48,36,36,48,36,48,35,35,47,35,35,47,35,47,34,34,46,34,36,48,40,52,41,41,53,41,40,40,52,40,38,38,50,38,36,36,48,36,34,34,46,34,31,31,43,31,33,37,45,49,57,45,49,45,46,46,58,46,46,58,46,58,48,48,60,48,48,60,48,60,41,41,53,41,43,43,55,43,45,45,57,45,33,37,45,49,38,38,50,38,38,50,38,50,36,36,48,36,36,48,36,48,35,35,47,35,34,34,46,34,33,37,45,49,38,0,50,0],
+        arp:[].concat(arpBar([62,62,60,60],[0,3,7,12]),arpBar([59,59,58,60],[0,3,7,12]),arpBar([53,52,50,48],[0,4,7,12]),arpBar([58,55,57,57],[0,3,7,12]),arpBar([58,58,60,60],[0,4,7,12]),arpBar([53,55,57,57],[0,3,7,12]),arpBar([62,62,60,60],[0,3,7,12]),arpBar([59,58,57,62],[0,4,7,12])),
+        pad:padBars([[50,53,57],[48,52,55],[53,57,60],[45,49,52],[46,50,53],[48,52,55],[50,53,57],[45,52,57]]),
+        drums:'CHHKSKHHKHHKSKHOKHHKSKHHKHHKSKTTCHHKSKHHKHHKSKHOKHHKSKHHKKHKTTSS' },
+    };
+    const schedNote = (ctx, f, when, dur, type, vol, fltFreq, detune) => {
+      const bus = getBus(ctx), o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(f, when);
+      if (detune) o.detune.setValueAtTime(detune, when);
+      g.gain.setValueAtTime(0.0001, when); g.gain.linearRampToValueAtTime(vol, when + 0.008); g.gain.exponentialRampToValueAtTime(0.0007, when + dur);
+      if (fltFreq) {
+        const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.setValueAtTime(fltFreq, when);
+        o.connect(flt); flt.connect(g);
+      } else o.connect(g);
+      g.connect(bus); o.start(when); o.stop(when + dur + 0.025);
+    };
+    const schedPad = (ctx, midis, when, dur) => {
+      const bus = getBus(ctx), flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.setValueAtTime(1450, when);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.015, when + Math.min(0.14, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0006, when + dur);
+      flt.connect(g); g.connect(bus);
+      for (let i = 0; i < midis.length; i++) {
+        const o = ctx.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(mtof(midis[i]), when); o.detune.setValueAtTime(i % 2 === 0 ? -5 : 5, when);
+        o.connect(flt); o.start(when); o.stop(when + dur + 0.03);
       }
-      tick();
-
-      return () => {
-        disposed = true;
-        stopRo();
-        cancelAnimationFrame(fid); clearTimeout(fid);
-        renderer.domElement.removeEventListener('pointerdown', onDown);
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
-        wallTex.dispose(); renderer.dispose();
-      };
+    };
+    const schedDrum = (ctx, k, when) => {
+      const bus = getBus(ctx);
+      if (k === 'K') {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+        o.frequency.setValueAtTime(150, when); o.frequency.exponentialRampToValueAtTime(42, when + 0.085);
+        g.gain.setValueAtTime(0.085, when); g.gain.exponentialRampToValueAtTime(0.001, when + 0.095);
+        o.connect(g); g.connect(bus); o.start(when); o.stop(when + 0.11);
+      } else if (k === 'T') {
+        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle';
+        o.frequency.setValueAtTime(210, when); o.frequency.exponentialRampToValueAtTime(88, when + 0.11);
+        g.gain.setValueAtTime(0.055, when); g.gain.exponentialRampToValueAtTime(0.001, when + 0.12);
+        o.connect(g); g.connect(bus); o.start(when); o.stop(when + 0.13);
+      } else if (k === 'S' || k === 'H' || k === 'O' || k === 'C') {
+        const s = ctx.createBufferSource(); s.buffer = getNB(ctx);
+        const f = ctx.createBiquadFilter(); f.type = k === 'S' ? 'bandpass' : 'highpass';
+        f.frequency.setValueAtTime(k === 'S' ? 1950 : k === 'C' ? 4200 : k === 'O' ? 5400 : 6800, when);
+        const g = ctx.createGain();
+        const dur = k === 'C' ? 0.34 : k === 'O' ? 0.16 : k === 'S' ? 0.085 : 0.032;
+        const pk = k === 'C' ? 0.044 : k === 'O' ? 0.028 : k === 'S' ? 0.042 : 0.017;
+        g.gain.setValueAtTime(pk, when); g.gain.exponentialRampToValueAtTime(0.0007, when + dur);
+        s.connect(f); f.connect(g); g.connect(bus); s.start(when); s.stop(when + dur + 0.02);
+      }
+    };
+    const pumpBgm = () => {
+      if (!bgmStage) return;
+      const ctx = getAC(); if (!ctx) return;
+      const t = BGM_TRACKS[bgmStage] || BGM_TRACKS[1], stepSec = 60 / t.bpm / 4, total = t.lead.length;
+      if (bgmNext < ctx.currentTime - 0.16) bgmNext = ctx.currentTime + 0.02;
+      while (bgmNext < ctx.currentTime + 0.13) {
+        if (!bgmMuted) {
+          const i = bgmStep % total;
+          if (t.lead[i] > 0) schedNote(ctx, mtof(t.lead[i]), bgmNext, stepSec * 0.9, t.lt, 0.034, 4800, 0);
+          if (t.harmony[i] > 0) schedNote(ctx, mtof(t.harmony[i]), bgmNext, stepSec * 0.85, t.ht, 0.02, 2900, 4);
+          if (t.bass[i] > 0) schedNote(ctx, mtof(t.bass[i]), bgmNext, stepSec * 0.88, t.bt, 0.044, 1100, 0);
+          if (t.arp[i] > 0) schedNote(ctx, mtof(t.arp[i]), bgmNext, stepSec * 0.66, 'triangle', 0.016, 3600, 0);
+          const pd = t.pad[i]; if (pd && pd.length > 0) schedPad(ctx, pd, bgmNext, stepSec * 15.2);
+          const dr = t.drums[bgmStep % t.drums.length];
+          if (dr !== '.') schedDrum(ctx, dr, bgmNext);
+        }
+        bgmNext += stepSec; bgmStep = (bgmStep + 1) % total;
+      }
+    };
+    const startBgm = (id) => {
+      const ctx = getAC();
+      if (bgmStage === id && bgmTimer !== null) return;
+      bgmStage = id; bgmStep = 0; bgmNext = (ctx ? ctx.currentTime : 0) + 0.03;
+      if (bgmTimer !== null) clearInterval(bgmTimer);
+      pumpBgm(); bgmTimer = setInterval(pumpBgm, 42);
+    };
+    const stopBgm = () => {
+      bgmStage = null;
+      if (bgmTimer !== null) { clearInterval(bgmTimer); bgmTimer = null; }
     };
 
-    // ========== STAGE 4: 3D BLIND-SPOT VAULT ==========
-    window.__MOUNT_VAULT_3D__ = function (container, options) {
-      const SEQUENCE = ['TRIANGLE', 'DIAMOND', 'SPHERE', 'RING'];
-      const LABELS = {
-        TRIANGLE: '▲ พีระมิดเขียว',
-        DIAMOND: '◆ คริสตัลส้ม',
-        SPHERE: '● แกนฟ้า',
-        RING: '★ วงแหวนทอง'
+    const norm = (s) => (s || '').trim().toUpperCase();
+    const sha256 = (s) => CryptoJS.SHA256(norm(s)).toString(CryptoJS.enc.Hex);
+    const verifyAns = (ans, h) => !!norm(ans) && !!h && sha256(ans) === h.trim().toLowerCase();
+    const decryptChain = (cipher, prior) => {
+      try {
+        const key = prior.length ? prior.map(norm).join('') : STAGE1_REWARD_KEY;
+        const b = CryptoJS.AES.decrypt(cipher, key);
+        return b.toString(CryptoJS.enc.Utf8) || '';
+      } catch { return ''; }
+    };
+    const decryptVictory = (cipher, all10) => {
+      try {
+        const key = all10.map(norm).join('');
+        const b = CryptoJS.AES.decrypt(cipher, key);
+        const txt = b.toString(CryptoJS.enc.Utf8);
+        return txt ? JSON.parse(txt) : null;
+      } catch { return null; }
+    };
+    const checksumSave = (u, ans, at) => {
+      const ord = Array.from({ length: TOTAL }, (_, i) => i + 1).map((n) => n + ':' + norm(ans[n] || '')).join('|');
+      return CryptoJS.SHA256(SAVE_SALT + '|' + u + '|' + ord + '|' + at).toString(CryptoJS.enc.Hex);
+    };
+
+    let state = { unlockedStage: 1, answers: {} };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && typeof saved.unlockedStage === 'number') {
+        state = { unlockedStage: Math.min(VICTORY, Math.max(1, saved.unlockedStage)), answers: saved.answers || {} };
+      }
+    } catch {}
+    let currentView = state.unlockedStage;
+    let cleanupCurrent = null;
+
+    const persist = () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    };
+
+    const STAGES = [
+      { id: 1, label: '1. Iron Bastion', desc: 'ปัดป้องท่าสีส้มให้ตรงจังหวะ หลบท่า Breaker สีแดงที่กันไม่ได้ และอ้อมด้านหลังตอนบอสตั้งการ์ด (210 HP)', tutTip: 'ฝึก Guard/Parry ท่าส้ม กระโดด/Dash หลบวงแดง และตีจน Stagger', drills: ['ปัดป้องท่าส้ม (Guard/Parry)', 'Dash/กระโดดหลบวงแดง', 'ตีบอสจน Stagger'], hints: ['กด Guard ตอนวงส้มหดเข้าตัวเพื่อ Parry','วงแดงห้ามกดกัน ให้ Dash หรือกระโดดข้าม','ตอนบอสตั้งการ์ดด้านหน้าให้กระโดดข้ามไปตีด้านหลัง','เกจ Stagger เต็มบอสจะล้ม 2x DMG','เลือดบอสต่ำครึ่งจะฟันต่อเนื่อง 3 จังหวะ'] },
+      { id: 2, label: '2. Obsidian Stalker', desc: 'อ้อมหลบโล่ด้านหน้าไปโจมตีแกนสีเขียวด้านหลังบอสในสนาม 3 มิติ พร้อมป้อมบินในเฟสสอง (220 HP)', tutTip: 'ฝึก Dash อ้อมหลังบอสและโจมตีแกนเขียวโดยไม่โดนคลื่นแดง', drills: ['Dash อ้อมหลังบอส', 'โจมตีเข้าด้านหลังบอส', 'หลบคลื่นวงแดงบนพื้น'], hints: ['ด้านหน้ามีโล่ส้มกันดาเมจ ต้องตีด้านหลัง','ใช้ Dash พุ่งอ้อมหลังตอนบอสชาร์จยิง','คลื่นแดงบนพื้นให้ Dash หนีทันทีเมื่อเห็นวงส้มเตือน','ลากนิ้วบนจอหมุนกล้องหรือเปิด Auto-Cam ช่วยเล็ง','เคลื่อนที่วนรอบบอสตลอดเวลาเพื่อหลบป้อมข้างเฟส 2'] },
+      { id: 3, label: '3. Twin Surge', desc: 'สลับโหมด Fast Blade กับ Heavy Breaker และใช้เกจ 100 ยิง Surge Nova เจาะม่านพลัง (320 HP)', tutTip: 'ฝึกสลับโหมด (Q) เก็บเกจและปล่อย Surge Nova (U)', drills: ['สลับโหมดต่อสู้ (Q)', 'ฟันเก็บเกจโจมตีบอส', 'ปล่อย Surge Nova (U)'], hints: ['เกราะส้มใช้ Breaker ฟันเข้า','ม่านฟ้าต้องใช้ Surge Nova (100 เกจ) เจาะ','Fast Blade ฟันเก็บเกจไวที่สุด','กด Mend Pulse ฟื้น HP ได้ 50 หน่วย','ระวังพายุกระสุนหมุนและยิงเล็ง 3 ทิศทาง'] },
+      { id: 4, label: '4. Skyway', desc: 'ลากนิ้วบังคับยาน 3D ยิงทำลายเสาสีส้ม 4 จุด (จุดละ 4 นัด) ก่อนปิดแกนกลางสีเขียว (22 HP)', tutTip: 'ฝึกเลื่อนยานหลบกระสุน กด Roll และยิงแกน Convoy', drills: ['ยิงโจมตีเป้าหมาย (J)', 'กด Roll หลบสิ่งกีดขวาง', 'ทำลายหรือลด HP บอส'], hints: ['เปิด Auto-Fire หรือกดปุ่มยิงค้างไว้ได้เลย','เจอประตูเลเซอร์เตี้ยให้บินขึ้นเพดาน','เสาส้มต้องยิงจุดละ 4 นัดจึงจะพัง','กด Roll หลบผ่านกำแพงหรือลูกไฟเล็งเป้า','ช่วงท้ายขบวนจะส่ายซ้ายขวาให้บินตามแนว'] },
+      { id: 5, label: '5. Prism Tempest', desc: 'หลบพายุกระสุนและกด Evade เฉียดกระสุนเพื่อเปิด Slow-Time ยิงสวน 5 เท่า (290 HP)', tutTip: 'ฝึกกด Evade เฉียดกระสุนเปิด Slow-Time แล้วระดมยิงสวน', drills: ['Evade เฉียดกระสุนเปิด Slow-Time', 'ยิงโดนบอสช่วง Slow-Time', 'หลบพายุกระสุนต่อเนื่อง'], hints: ['Evade เฉียดกระสุน/เลเซอร์จะเปิด Slow-Time','เส้นประส้มเตือนก่อนยิงเลเซอร์แดง 1 วินาที','ปืนปกติยิง 1 ดาเมจ แต่ช่วง Slow-Time ยิงแรง 5 เท่า','มองหาช่องว่างในวงกระสุนแล้วพุ่งผ่าน','เฟส 2 มีเลเซอร์ไขว้คู่ ให้พุ่งตัดผ่านช่วงก่อนยิง'] },
+      { id: 6, label: '6. Spire Sentinel', desc: 'กระโดดขึ้นแท่นสูงหนีพื้นไฟฟ้า หลบลำแสงหมุน 2 ชั้น และทำลายคริสตัล 4 ชิ้น (ชิ้นละ 3 นัด)', tutTip: 'ฝึกกระโดดข้ามคลื่นพื้น และยิงทำลายป้อมหอคอย', drills: ['กระโดดข้ามคลื่นพื้น (Space)', 'ยิงโจมตีหอคอย (J)', 'ใช้ Dash หลบกระสุน'], hints: ['พื้นสว่างสีส้มคือเตือน ให้กระโดดขึ้นแท่นสูง','ทำลายคริสตัลส้มที่ลอยวนครบ 4 ชิ้นก่อน','มีลำแสงหมุน 2 ชั้น (พื้นและบนแท่น) ต้องกระโดดข้าม','ลากนิ้วบนจอหมุนกล้องหรือใช้ Auto-Cam','ยิงแกนกลางสีเขียว (22 HP) เมื่อคริสตัลหมด'] },
+      { id: 7, label: '7. Crossfire Duo', desc: 'สลับคุม Vanguard (ประชิด) และ Marksman (ยิงไกล) ทำลายลูกแก้วฮีลสีเขียวและหนีกรงแดง (340 HP)', tutTip: 'ฝึกสลับ 2 ตัวละคร (Q) และเก็บลูกแก้วฮีลสีเขียว', drills: ['กด Switch สลับตำแหน่ง (Q)', 'ทำลายลูกแก้วฮีลสีเขียว', 'โจมตีบอสทั้งประชิด/ยิง'], hints: ['เห็นกรงแดงล็อกรอบตัวให้กด Switch หนีทันที','ลูกแก้วฮีลสีเขียวจะฟื้นเลือดบอส รีบทำลายก่อน','Vanguard ตีแรงตอนบอสแพ้สายประชิด','Marksman ยิงแรงตอนบอสแพ้สายยิง','วาง 2 ตัวไว้คนละฝั่งเพื่อสลับหนีและยิงฟรี'] },
+      { id: 8, label: '8. Tempest Wire', desc: 'โหนสลิงเหนือเหว หลบใบเลื่อย 4 ตัวและเส้นพลาสม่า แล้วกด Air Strike ทำลายแกนทอง 8 จุด', tutTip: 'ฝึกยิงสลิงเหวี่ยงตัวกลางอากาศและใช้ Air Strike พังแกนทอง', drills: ['สลับ/ปล่อยสลิง (Space)', 'กด Air Strike พังแกนทอง', 'เอาตัวรอดกลางอากาศ'], hints: ['กด Space ยิงสลิงดึงตัวขึ้นจุดยึดลอยฟ้า','เข้าใกล้แกนทองที่ขยับขึ้นลงแล้วกด Air Strike (J)','ระวังใบเลื่อย 4 ใบและแสงพลาสม่าที่เหว','ใช้ Joystick คุมแรงเหวี่ยงกลางอากาศ','เก็บให้ครบ 8 จุดโดยไม่ร่วงลงเหว'] },
+      { id: 9, label: '9. Crucible', desc: 'ฝ่าสมรภูมิ 3 Wave โดยอาศัยเสาหินกำบังกระสุนและรีบเก็บโดรนซ่อมสีเขียวก่อนตัวอื่น', tutTip: 'ฝึก Dash วนกำบังเสาหินและโจมตีเป้าหมายในลานประลอง', drills: ['Dash หลบ/หาที่กำบัง', 'โจมตีเป้าหมาย (J)', 'หลบคลื่นวงแดงบนพื้น'], hints: ['หลบหลังเสาหินทั้ง 4 ต้นเพื่อบังกระสุนป้อม','Wave 2 และ 3 ต้องรีบยิงโดรนสีเขียว (Medic) ทิ้งก่อน','กดปุ่มยิงไกล (K) ค้างได้เพื่อสอยโดรนและป้อม','ใช้ Dash หลบลูกปืนกระจาย 3 ทางของ Juggernaut','ลากนิ้วบนจอหมุนกล้องดูทิศทางศัตรูรอบเสา'] },
+      { id: 10, label: '10. Sovereign Apex', desc: 'ดวลบอส 3 เฟส (440 HP): ปัดป้องท่าส้ม Dash หนีพุ่งสีแดง หลบเลเซอร์กวาดและ Meteor 3 จุด', tutTip: 'ฝึก Guard กันกระสุน กระโดดหลบวงแดง และใช้ Burst (U) พังโล่', drills: ['กด Guard กันการโจมตี (K)', 'กระโดดหรือ Dash หลบคลื่น', 'ปล่อยท่า Burst (U)'], hints: ['ท่าสีส้มกด Guard/Parry ได้ แต่ท่าพุ่งสีแดงต้อง Dash หลบ!','กด Space กระโดดข้ามคลื่นคู่และเลเซอร์กวาดบนพื้น','เห็นวงแดง Meteor 2-3 จุด ให้ Dash ออกนอกวงทันที','เฟส 2+ ใช้ปุ่ม Burst (100 เกจ) พังโล่พลังงานบอส','เปิด Auto-Cam ไว้หรือลากนิ้วบนจอปรับมุมกล้อง'] },
+    ];
+
+    function mountJoystick(parent, mode, label, onChange, onFlickUp) {
+      const wrap = document.createElement('div');
+      wrap.className = 'joy-wrap';
+      const pad = document.createElement('div');
+      pad.className = 'joy-pad';
+      const ring = document.createElement('div');
+      ring.className = 'joy-ring';
+      const knob = document.createElement('div');
+      knob.className = 'joy-knob';
+      pad.appendChild(ring);
+      pad.appendChild(knob);
+      const lbl = document.createElement('span');
+      lbl.className = 'mono';
+      lbl.style.cssText = 'font-size:11px;color:#A1A1AA;';
+      lbl.textContent = label;
+      wrap.appendChild(pad);
+      wrap.appendChild(lbl);
+      parent.appendChild(wrap);
+
+      let pid = null;
+      let flicked = false;
+      const maxR = 38;
+      const update = (cx, cy) => {
+        const r = pad.getBoundingClientRect();
+        let dx = cx - (r.left + r.width / 2);
+        let dy = cy - (r.top + r.height / 2);
+        if (mode === 'horizontal' && onFlickUp && dy < -26 && !flicked) { flicked = true; onFlickUp(); }
+        if (mode === 'horizontal') dy = Math.max(-14, Math.min(14, dy * 0.35));
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+        knob.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+        pad.classList.add('active');
+        onChange({
+          x: Math.abs(dx) < 5 ? 0 : dx / maxR,
+          y: mode === 'horizontal' ? 0 : Math.abs(dy) < 5 ? 0 : dy / maxR
+        });
       };
-      const setup = createRenderer(container, options.onWebglLost);
-      if (!setup) return () => {};
-      const { renderer, isSw, w, h } = setup;
+      const reset = () => {
+        pid = null; flicked = false;
+        knob.style.transform = 'translate3d(0,0,0)';
+        pad.classList.remove('active');
+        onChange({ x: 0, y: 0 });
+      };
+      pad.onpointerdown = (e) => {
+        e.preventDefault(); pid = e.pointerId; flicked = false;
+        try { pad.setPointerCapture(e.pointerId); } catch {}
+        update(e.clientX, e.clientY);
+      };
+      pad.onpointermove = (e) => { if (pid === e.pointerId) update(e.clientX, e.clientY); };
+      pad.onpointerup = (e) => { if (pid === e.pointerId) reset(); };
+      pad.onpointercancel = (e) => { if (pid === e.pointerId) reset(); };
+    }
 
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x070a0f);
-      scene.fog = new THREE.FogExp2(0x070a0f, 0.042);
+    function addTouchBtn(parent, label, cls, onPress, onHold) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn ' + cls;
+      b.textContent = label;
+      let pid = null;
+      b.onpointerdown = (e) => {
+        if (b.disabled) return;
+        e.preventDefault();
+        pid = e.pointerId;
+        try { b.setPointerCapture(e.pointerId); } catch {}
+        if (onPress) onPress();
+        if (onHold) onHold(true);
+      };
+      const rel = (e) => {
+        if (pid === e.pointerId) { pid = null; if (onHold) onHold(false); }
+      };
+      b.onpointerup = rel;
+      b.onpointercancel = rel;
+      b.onlostpointercapture = () => { if (pid !== null) { pid = null; if (onHold) onHold(false); } };
+      parent.appendChild(b);
+      return b;
+    }
 
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-      roomEnv.dispose(); pmrem.dispose();
-
-      const camera = new THREE.PerspectiveCamera(46, w / h, 0.1, 80);
-      camera.position.set(0, 2.6, 7.2);
-      const stopRo = observeResize(container, renderer, camera);
-
-      const controls = new OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = !isSw;
-      controls.dampingFactor = 0.06;
-      controls.enablePan = false;
-      controls.minDistance = 4.2;
-      controls.maxDistance = 12;
-
-      scene.add(new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.8));
-      const keyLight = new THREE.DirectionalLight(0xfff1e0, 2.1);
-      keyLight.position.set(4.5, 7, 5);
-      scene.add(keyLight);
-      const rimLight = new THREE.DirectionalLight(0x22c55e, 1.1);
-      rimLight.position.set(-5, 2, -5);
-      scene.add(rimLight);
-
-      const grid = new THREE.GridHelper(22, 22, 0x22c55e, 0x17202b);
-      grid.position.y = -2.4;
-      scene.add(grid);
-
-      const vault = new THREE.Group();
-      scene.add(vault);
-      const darkMat = new THREE.MeshStandardMaterial({ color: 0x18202c, metalness: 0.88, roughness: 0.26 });
-      const coreMat = new THREE.MeshPhysicalMaterial({ color: 0x22c55e, emissive: 0x14532d, emissiveIntensity: 0.9, roughness: 0.15, clearcoat: 1 });
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.9, roughness: 0.2 });
-
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), coreMat);
-      vault.add(core);
-      const g1 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.045, 16, 48), ringMat);
-      const g2 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.045, 16, 48), darkMat);
-      g2.rotation.x = Math.PI / 2;
-      vault.add(g1, g2);
-
-      const petals = [];
-      const pGeo = new THREE.BoxGeometry(0.95, 1.45, 0.22);
-      for (let i = 0; i < 6; i++) {
-        const ang = (Math.PI * 2 * i) / 6;
-        const m = new THREE.Mesh(pGeo, darkMat);
-        const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
-        m.position.copy(dir).multiplyScalar(1.32);
-        m.lookAt(dir.clone().multiplyScalar(4));
-        vault.add(m);
-        petals.push({ mesh: m, dir });
-      }
-
-      const bCv = document.createElement('canvas');
-      bCv.width = 512; bCv.height = 512;
-      const bCtx = bCv.getContext('2d');
-      bCtx.fillStyle = '#090D12'; bCtx.fillRect(0, 0, 512, 512);
-      bCtx.strokeStyle = '#22C55E'; bCtx.lineWidth = 8; bCtx.strokeRect(18, 18, 476, 476);
-      bCtx.fillStyle = '#F97316'; bCtx.font = '700 26px monospace'; bCtx.textAlign = 'center';
-      bCtx.fillText('BASE SEQUENCE CLUES', 256, 80);
-      bCtx.fillStyle = '#E4E4E7'; bCtx.font = '600 21px sans-serif';
-      bCtx.fillText('แก้สมการเพื่อเรียงลำดับเสา 1 → 4', 256, 128);
-      bCtx.textAlign = 'left';
-      bCtx.font = '600 24px sans-serif, monospace';
-      bCtx.fillStyle = '#FB923C'; bCtx.fillText('◆ สีส้ม   : ลำดับ = 10 ÷ 5', 74, 200);
-      bCtx.fillStyle = '#FACC15'; bCtx.fillText('★ สีทอง   : ลำดับ = 2²', 74, 260);
-      bCtx.fillStyle = '#4ADE80'; bCtx.fillText('▲ สีเขียว  : ลำดับ = 9 - 8', 74, 320);
-      bCtx.fillStyle = '#38BDF8'; bCtx.fillText('● สีฟ้า   : ลำดับ = จำนวนเฉพาะตัวที่ 2', 74, 380);
-      const bTex = new THREE.CanvasTexture(bCv); bTex.colorSpace = THREE.SRGBColorSpace;
-      const bPlateMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.4, emissive: 0x052e16, emissiveMap: bTex, emissiveIntensity: 0.45 });
-      const bDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.14, 32), [darkMat, darkMat, bPlateMat]);
-      bDisc.position.y = -1.12;
-      vault.add(bDisc);
-
-      const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.18, 0.22, 6), darkMat);
-      topCap.position.y = 1.05;
-      vault.add(topCap);
-
-      const sCv = document.createElement('canvas'); sCv.width = 512; sCv.height = 512;
-      const sTex = new THREE.CanvasTexture(sCv); sTex.colorSpace = THREE.SRGBColorSpace;
-      const holoMat = new THREE.MeshBasicMaterial({ map: sTex, side: THREE.DoubleSide, transparent: true, opacity: 0 });
-      const holo = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), holoMat);
-      holo.position.y = 1.45;
-      vault.add(holo);
-
-      const specs = [
-        { id: 'TRIANGLE', pos: [-2.7, 0.4, 1.8], color: 0x22c55e, geo: new THREE.ConeGeometry(0.32, 0.62, 4) },
-        { id: 'DIAMOND', pos: [2.7, 0.5, 1.8], color: 0xf97316, geo: new THREE.OctahedronGeometry(0.34, 0) },
-        { id: 'SPHERE', pos: [2.6, 0.45, -2.0], color: 0x38bdf8, geo: new THREE.SphereGeometry(0.32, 24, 24) },
-        { id: 'RING', pos: [-2.6, 0.55, -2.0], color: 0xfacc15, geo: new THREE.TorusKnotGeometry(0.22, 0.075, 48, 8) }
-      ];
-      const hitboxes = [], blockers = [], visuals = new Map();
-      const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
-      const shieldMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.75, transparent: true, opacity: 0.8 });
-
-      specs.forEach((sp, i) => {
-        const g = new THREE.Group(); g.position.set(...sp.pos);
-        const m = new THREE.MeshStandardMaterial({ color: sp.color, emissive: sp.color, emissiveIntensity: 0.35, roughness: 0.25 });
-        const cr = new THREE.Mesh(sp.geo, m); cr.position.y = 0.28;
-        const hb = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 12), proxyMat);
-        hb.layers.set(1); hb.userData.id = sp.id;
-        const sh = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.92, 0.14), shieldMat);
-        sh.layers.set(1); sh.userData.blocker = true;
-        g.add(cr, hb, sh); scene.add(g);
-        hitboxes.push(hb, sh);
-        blockers.push({ mesh: sh, phase: i * 1.4 });
-        visuals.set(sp.id, { g, m, baseY: sp.pos[1] });
+    function renderNav() {
+      const nav = document.getElementById('nav-bar');
+      nav.innerHTML = '';
+      STAGES.forEach((st) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const unlocked = state.unlockedStage >= st.id;
+        b.disabled = !unlocked;
+        b.className = 'nav-tab mono' + (currentView === st.id ? ' active' : '');
+        b.textContent = (state.unlockedStage > st.id ? '✓ ' : !unlocked ? '🔒 ' : '') + st.label;
+        b.onclick = () => { if (unlocked) { currentView = st.id; renderView(); } };
+        nav.appendChild(b);
       });
+      const vb = document.createElement('button');
+      vb.type = 'button';
+      vb.disabled = state.unlockedStage < VICTORY;
+      vb.className = 'nav-tab mono' + (currentView === VICTORY ? ' active' : '');
+      vb.textContent = (state.unlockedStage < VICTORY ? '🔒 ' : '🎁 ') + 'ของขวัญ';
+      vb.onclick = () => { if (state.unlockedStage >= VICTORY) { currentView = VICTORY; renderView(); } };
+      nav.appendChild(vb);
 
-      let seq = [], opened = options.initiallyOpened || false, exploded = false;
-      function paintSecret() {
-        const sCtx = sCv.getContext('2d');
-        sCtx.fillStyle = '#04120B'; sCtx.fillRect(0, 0, 512, 512);
-        sCtx.strokeStyle = '#22C55E'; sCtx.lineWidth = 12; sCtx.strokeRect(20, 20, 472, 472);
-        sCtx.fillStyle = '#94A3B8'; sCtx.font = '600 26px monospace'; sCtx.textAlign = 'center';
-        sCtx.fillText('VAULT UNLOCKED', 256, 190);
-        sCtx.fillStyle = '#4ADE80'; sCtx.font = '700 34px monospace';
-        sCtx.fillText('READ CLUE CHIPS BELOW', 256, 280);
-        sTex.needsUpdate = true;
-      }
-      if (opened) paintSecret();
+      const solved = state.unlockedStage === VICTORY ? TOTAL : Math.max(0, state.unlockedStage - 1);
+      document.getElementById('save-progress-text').textContent = 'ผ่านแล้ว ' + solved + '/' + TOTAL + ' ด่าน';
+    }
 
-      const raycaster = new THREE.Raycaster(); raycaster.layers.set(1);
-      const ptr = new THREE.Vector2();
-      let down = { x: 0, y: 0 };
-      const onDown = (e) => { down = { x: e.clientX, y: e.clientY }; };
-      const onUp = (e) => {
-        if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 18 || opened) return;
-        const r = renderer.domElement.getBoundingClientRect();
-        ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-        ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
-        raycaster.setFromCamera(ptr, camera);
-        const hits = raycaster.intersectObjects(hitboxes, false);
-        if (!hits.length) return;
-        if (hits[0].object.userData.blocker) {
-          options.onUpdate(seq.length, false, 'ติดโล่แดง! รอจังหวะโล่หมุนเปิดช่องก่อนค่อยคลิกเสา');
-          return;
+    function setupAssistAndCode(host, meta, onTierChange, setWinApi) {
+      let tier = 0;
+      const assistGrid = host.querySelector('#assist-grid');
+      const btnAssist = host.querySelector('#btn-assist');
+      const assistStatus = host.querySelector('#assist-status');
+
+      const refreshAssist = () => {
+        assistStatus.textContent = tier === 0 ? 'ความยากปกติ (0/5)' : 'เปิดคำใบ้และตัวช่วยแล้ว ' + tier + '/5';
+        btnAssist.disabled = tier >= 5;
+        btnAssist.textContent = tier >= 5 ? 'เปิดคำใบ้ครบ 5 ขั้นแล้ว' : 'เปิดคำใบ้ / ลดความยาก (ขั้น ' + (tier + 1) + '/5)';
+        assistGrid.innerHTML = '';
+        for (let i = 0; i < tier; i++) {
+          const d = document.createElement('div');
+          d.className = 'assist-item';
+          d.innerHTML = '<strong style="color:#4ADE80">ขั้น ' + (i + 1) + '</strong> · ' + meta.hints[i];
+          assistGrid.appendChild(d);
         }
-        const id = hits[0].object.userData.id;
-        if (id === SEQUENCE[seq.length]) {
-          seq.push(id);
-          if (seq.length === SEQUENCE.length) {
-            opened = true; paintSecret();
-            options.onUpdate(seq.length, true, 'เปิดตู้เซฟ 3D สำเร็จ! เรียงชิ้นส่วนรหัสด้านล่างตามลำดับ #1 → #N');
-          } else {
-            options.onUpdate(seq.length, false, 'เปิดเสา ' + LABELS[id] + ' สำเร็จ (' + seq.length + '/4)');
-          }
+        onTierChange(tier);
+      };
+      btnAssist.onclick = () => { if (tier < 5) { tier += 1; refreshAssist(); } };
+      refreshAssist();
+
+      const prior = [];
+      for (let i = 1; i < meta.id; i++) prior.push(state.answers[i] || '');
+      const rewardCode = decryptChain((cfg.stageRewardCiphers || [])[meta.id - 1] || '', prior);
+      const hash = (cfg.stageHashes || [])[meta.id - 1] || '';
+
+      const codeBanner = host.querySelector('#code-banner');
+      const codeVal = host.querySelector('#code-val');
+      const input = host.querySelector('#code-input');
+      const msg = host.querySelector('#code-msg');
+      if (state.answers[meta.id]) input.value = state.answers[meta.id];
+
+      host.querySelector('#btn-autofill').onclick = () => { input.value = rewardCode; msg.textContent = ''; };
+      host.querySelector('#code-form').onsubmit = (e) => {
+        e.preventDefault();
+        const ans = norm(input.value);
+        if (!ans) { msg.className = 'err'; msg.textContent = 'เล่นเกมให้ผ่านก่อนเพื่อรับรหัส'; return; }
+        if (verifyAns(ans, hash)) {
+          state.answers[meta.id] = ans;
+          const nxt = Math.min(VICTORY, meta.id + 1);
+          if (nxt > state.unlockedStage) state.unlockedStage = nxt;
+          persist();
+          currentView = nxt;
+          renderView();
         } else {
-          seq = [];
-          options.onUpdate(0, false, 'ผิดลำดับ! รีเซ็ตเสาใหม่ — หมุนดูใต้ฐาน Vault 3D ก่อนนะ');
+          msg.className = 'err';
+          msg.textContent = 'รหัสไม่ถูกต้อง ลองตรวจสอบอีกครั้ง';
         }
       };
-      renderer.domElement.addEventListener('pointerdown', onDown);
-      renderer.domElement.addEventListener('pointerup', onUp);
 
-      options.bindControls({
-        toggleExplode: () => { exploded = !exploded; return exploded; },
-        resetCam: () => { camera.position.set(0, 2.6, 7.2); controls.target.set(0, 0, 0); controls.update(); },
-        peekBase: () => { camera.position.set(0, -2.1, 3.25); controls.target.set(0, -1.05, 0); controls.update(); }
+      setWinApi(() => {
+        if (rewardCode) {
+          codeVal.textContent = rewardCode;
+          codeBanner.classList.remove('hidden');
+        }
       });
+    }
 
-      const clock = new THREE.Clock();
-      let disposed = false, fid = 0;
-      const afterDraw = createAfterDraw(renderer, () => disposed, id => { fid = id; });
+    function renderView() {
+      stopBgm();
+      if (cleanupCurrent) { cleanupCurrent(); cleanupCurrent = null; }
+      renderNav();
+      const host = document.getElementById('stage-host');
+      host.innerHTML = '';
 
-      function tick() {
-        if (disposed) return;
-        const dt = Math.min(0.05, clock.getDelta());
-        const el = clock.getElapsedTime();
-        const tier = options.getTier();
-        controls.update();
-        core.rotation.y += dt * 0.7;
-        g1.rotation.z += dt * 0.9;
-        g2.rotation.y -= dt * 0.65;
-        bPlateMat.emissiveIntensity = tier >= 1 ? 1.45 : 0.45;
-
-        const openF = opened ? 1.0 : (tier >= 2 || exploded ? 0.65 : 0.0);
-        const rad = THREE.MathUtils.damp(petals[0].mesh.position.length(), 1.32 + openF * 1.15, 6, dt);
-        petals.forEach(p => p.mesh.position.copy(p.dir).multiplyScalar(rad));
-        topCap.position.y = THREE.MathUtils.damp(topCap.position.y, 1.05 + openF * 1.25, 6, dt);
-        holoMat.opacity = THREE.MathUtils.damp(holoMat.opacity, opened ? 1 : 0, 5, dt);
-        holo.lookAt(camera.position);
-
-        blockers.forEach(b => {
-          b.mesh.visible = !opened && tier < 3;
-          const ang = el * (tier >= 2 ? 1.0 : 1.75) + b.phase;
-          b.mesh.position.set(Math.cos(ang) * 0.78, 0.32, Math.sin(ang) * 0.78);
-          b.mesh.lookAt(camera.position.x, b.mesh.getWorldPosition(new THREE.Vector3()).y, camera.position.z);
-        });
-
-        visuals.forEach((v, id) => {
-          v.g.position.y = v.baseY + Math.sin(el * 2 + v.baseY) * 0.08;
-          v.g.children[0].rotation.y += dt * 1.1;
-          const isNext = tier >= 2 && id === SEQUENCE[seq.length];
-          v.m.emissiveIntensity = THREE.MathUtils.damp(v.m.emissiveIntensity, (opened || seq.includes(id)) ? 1.6 : (isNext ? 1.1 : 0.3), 8, dt);
-        });
-
-        renderer.render(scene, camera);
-        if (isSw) afterDraw(tick); else fid = requestAnimationFrame(tick);
-      }
-      tick();
-
-      return () => {
-        disposed = true;
-        stopRo();
-        cancelAnimationFrame(fid); clearTimeout(fid);
-        renderer.domElement.removeEventListener('pointerdown', onDown);
-        renderer.domElement.removeEventListener('pointerup', onUp);
-        controls.dispose(); renderer.dispose();
-      };
-    };
-
-    // ========== STAGE 6: 3D BINARY MATRIX HOVER-ROVER ==========
-    window.__MOUNT_MATRIX_3D__ = function (container, opts) {
-      const setup = createRenderer(container, opts.onWebglLost);
-      if (!setup) return () => {};
-      const { renderer, isSw, w, h } = setup;
-
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x070a0f);
-      scene.fog = new THREE.FogExp2(0x070a0f, 0.036);
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const re = new RoomEnvironment();
-      scene.environment = pmrem.fromScene(re, 0.04).texture;
-      re.dispose(); pmrem.dispose();
-
-      const camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 80);
-      camera.position.set(0, 10.5, 11.8);
-      camera.lookAt(0, 0.5, -1);
-      const stopRo = observeResize(container, renderer, camera);
-
-      scene.add(new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.85));
-      const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(5, 12, 7); scene.add(key);
-
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshStandardMaterial({ color: 0x0b0f15, roughness: 0.78 }));
-      floor.rotation.x = -Math.PI / 2; scene.add(floor);
-      scene.add(new THREE.GridHelper(15.2, 16, 0x22c55e, 0x16202b));
-
-      const ledMods = [];
-      const ledWall = new THREE.Group(); ledWall.position.set(0, 1.65, -7.3); scene.add(ledWall);
-      ledWall.add(new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.2, 0.25), new THREE.MeshStandardMaterial({ color: 0x101620 })));
-      for (let i = 0; i < 8; i++) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.25, 0.35), new THREE.MeshStandardMaterial({ color: 0x18202c }));
-        b.position.set(-4.55 + i * 1.3, 0, 0.2);
-        ledWall.add(b); ledMods.push(b);
+      if (currentView === VICTORY) {
+        const all10 = Array.from({ length: TOTAL }, (_, i) => state.answers[i + 1] || '');
+        const pay = decryptVictory(cfg.encryptedVictory, all10);
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = pay
+          ? '<h1 class="stage-title" style="color:#4ADE80">ยินดีด้วย! คุณผ่านครบทั้ง 10 ด่านแล้ว</h1><p class="stage-desc">' + pay.victoryMessage + '</p><div class="code-box"><div><div class="mono" style="font-size:11px;color:#4ADE80">STEAM PRODUCT KEY</div><div class="mono" style="font-size:20px;font-weight:700;color:#fff;margin-top:4px">' + pay.steamKey + '</div></div></div>'
+          : '<h1 class="stage-title" style="color:#FB923C">ไม่สามารถถอดรหัสของขวัญได้</h1><p class="stage-desc">รหัสผ่านไม่ตรงกับข้อมูลของเกมนี้</p>';
+        host.appendChild(card);
+        return;
       }
 
-      const rover = new THREE.Group();
-      const hullMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x14532d, emissiveIntensity: 0.65 });
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 1.1), hullMat); hull.position.y = 0.45;
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.06, 12, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-      halo.rotation.x = Math.PI / 2; halo.position.y = 0.22;
-      rover.add(hull, halo); rover.position.set(0, 0, 4.8); scene.add(rover);
+      const meta = STAGES[currentView - 1];
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML =
+        '<div class="mono" style="font-size:12px;color:#4ADE80">ด่านที่ ' + meta.id + ' จาก ' + TOTAL + '</div>' +
+        '<h1 class="stage-title">' + meta.label + '</h1>' +
+        '<p class="stage-desc">' + meta.desc + '</p>' +
+        '<div class="tut-bar" id="tut-bar">' +
+          '<div class="tut-top">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">' +
+              '<span class="tut-badge mono" id="tut-badge">ด่านฝึกซ้อม (Tutorial)</span>' +
+              '<span style="font-size:12px;color:#D4D4D8" id="tut-tip">' + meta.tutTip + '</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sky" style="min-height:38px;padding:6px 12px;font-size:12px" id="btn-tut">ไปด่าน Tutorial</button>' +
+          '</div>' +
+          '<div class="tut-drills hidden" id="tut-drills"></div>' +
+        '</div>' +
+        '<div class="hud mono" id="stage-hud">พร้อมเล่น</div>' +
+        '<div class="viewport" id="stage-vp"></div>' +
+        '<div class="ctrl-dock" id="stage-ctrls"></div>' +
+        '<div class="t-legend">' +
+          '<span><span class="t-dot" style="background:#F59E0B"></span><strong style="color:#FBBF24">Spark ส้ม</strong> = กัน / Parry ได้</span>' +
+          '<span><span class="t-dot" style="background:#EF4444"></span><strong style="color:#F87171">Spark แดง</strong> = ห้ามกัน Dash/กระโดดหลบ</span>' +
+          '<span><span class="t-dot" style="background:#38BDF8"></span><strong style="color:#38BDF8">Spark ฟ้า</strong> = กระสุน/เลเซอร์พุ่งมา</span>' +
+        '</div>' +
+        '<div class="assist-box" id="assist-wrap">' +
+          '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">' +
+            '<button type="button" class="btn btn-orange" id="btn-assist">เปิดคำใบ้ / ลดความยาก</button>' +
+            '<span class="mono" style="font-size:12px;color:#A1A1AA" id="assist-status">ความยากปกติ</span>' +
+          '</div>' +
+          '<div class="assist-grid" id="assist-grid"></div>' +
+        '</div>' +
+        '<div class="code-box hidden" id="code-banner">' +
+          '<div><div class="mono" style="font-size:11px;color:#4ADE80">STAGE CLEAR CODE</div><div class="mono" id="code-val" style="font-size:20px;font-weight:700;color:#fff"></div></div>' +
+          '<button type="button" class="btn btn-primary" id="btn-autofill">ใส่รหัสลงช่องเลย</button>' +
+        '</div>' +
+        '<form class="answer-row" id="code-form">' +
+          '<input type="text" id="code-input" class="mono" placeholder="กรอกรหัสผ่านด่าน..." autocomplete="off" />' +
+          '<button type="submit" class="btn btn-primary">ยืนยันรหัสไปต่อ</button>' +
+        '</form>' +
+        '<div id="code-msg"></div>';
+      host.appendChild(card);
 
-      const lMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-      const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 14.5, 12), lMat); l1.rotation.z = Math.PI / 2; l1.position.y = 0.48;
-      const l2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 14.5, 12), lMat); l2.rotation.x = Math.PI / 2; l2.position.y = 0.48;
-      scene.add(l1, l2);
+      let assistTier = 0;
+      let onWon = () => {};
+      setupAssistAndCode(card, meta, (t) => { assistTier = t; }, (fn) => { onWon = fn; });
 
-      const cubesGroup = new THREE.Group(); scene.add(cubesGroup);
-      let cubes = [];
-      function makeTex(ch, gold) {
-        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-        const x = c.getContext('2d');
-        x.fillStyle = gold ? '#1A1405' : '#0B1218'; x.fillRect(0, 0, 256, 256);
-        x.strokeStyle = gold ? '#FACC15' : '#38BDF8'; x.lineWidth = 14; x.strokeRect(12, 12, 232, 232);
-        x.fillStyle = gold ? '#FEF08A' : '#E0F2FE'; x.font = '700 132px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
-        x.fillText(ch, 128, 134);
-        const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-      }
+      let isTut = false;
+      const tutDone = [false, false, false];
+      const tutBar = card.querySelector('#tut-bar');
+      const tutBadge = card.querySelector('#tut-badge');
+      const tutTipEl = card.querySelector('#tut-tip');
+      const btnTut = card.querySelector('#btn-tut');
+      const tutDrillsEl = card.querySelector('#tut-drills');
+      let onTutRestart = null;
 
-      function buildWave(wIdx, tier) {
-        cubes.forEach(c => { cubesGroup.remove(c.m); c.mat.dispose(); c.tex.dispose(); });
-        cubes = [];
-        const bits = opts.binaryRows[wIdx] || '01000001';
-        for (let i = 0; i < 8; i++) {
-          const on = bits[i] === '1';
-          ledMods[i].material.color.setHex(on ? 0x4ade80 : 0x18202c);
-          ledMods[i].material.emissive.setHex(on ? 0x22c55e : 0x090d14);
-          ledMods[i].material.emissiveIntensity = on ? 1.45 : 0.1;
-          ledMods[i].position.z = on ? 0.34 : 0.16;
+      const renderTutUi = () => {
+        tutBar.className = 'tut-bar' + (isTut ? ' active' : '');
+        tutBadge.textContent = isTut ? 'โหมดฝึกสอน ด่าน ' + meta.id : 'ด่านฝึกซ้อม (Tutorial)';
+        tutTipEl.textContent = isTut ? 'เลือดไม่ลดจนแพ้ · ฝึกจังหวะก่อนลุยจริง' : meta.tutTip;
+        btnTut.className = 'btn ' + (isTut ? 'btn-primary' : 'btn-sky');
+        btnTut.textContent = isTut ? 'กลับสู่ด่านจริง' : 'ไปด่าน Tutorial';
+        if (isTut) {
+          tutDrillsEl.classList.remove('hidden');
+          const cnt = tutDone.filter(Boolean).length;
+          let html = '<span class="mono" style="font-size:11px;color:#7DD3FC;font-weight:700;margin-right:4px">ฝึกครบ (' + cnt + '/3):</span>';
+          meta.drills.forEach((lbl, idx) => {
+            html += '<span class="tut-pill mono' + (tutDone[idx] ? ' done' : '') + '">' + (tutDone[idx] ? '✓ ' : '○ ') + lbl + '</span>';
+          });
+          tutDrillsEl.innerHTML = html;
+        } else {
+          tutDrillsEl.classList.add('hidden');
         }
-        const target = String.fromCharCode(parseInt(bits, 2));
-        const pool = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('').filter(c => c !== target).sort(() => Math.random() - 0.5);
-        const list = [target, ...pool.slice(0, tier >= 2 ? 1 : 3)].sort(() => Math.random() - 0.5);
-        const pos = list.length === 2 ? [[-3.4, -2.1], [3.4, -2.1]] : [[-4.2, -2.8], [4.2, -2.8], [-3.8, 1.8], [3.8, 1.8]];
-        list.forEach((ch, idx) => {
-          const tex = makeTex(ch, tier >= 3 && ch === target);
-          const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.3 });
-          const m = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95), mat);
-          m.position.set(pos[idx][0], 0.75, pos[idx][1]);
-          cubesGroup.add(m);
-          cubes.push({ m, mat, tex, ch, isTarget: ch === target });
-        });
-      }
-
-      const st = { status: 'READY', px: 0, pz: 4.8, hp: 3, inv: 0, dash: 0, cd: 0, dx: 0, dz: -1, wave: 0, cap: [], keys: {}, joy: { x: 0, y: 0 } };
-      buildWave(0, opts.getTier());
-
-      const kd = (e) => { st.keys[e.code] = true; if (e.code === 'Space' && st.status === 'PLAYING' && st.cd <= 0) { st.dash = 0.22; st.inv = 0.28; st.cd = 1.6; } };
-      const ku = (e) => { st.keys[e.code] = false; };
-      window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-
-      opts.bindApi({
-        start: () => {
-          const tier = opts.getTier();
-          st.status = 'PLAYING'; st.px = 0; st.pz = 4.8; st.hp = tier >= 2 ? 5 : 3;
-          st.inv = 0.8; st.wave = 0; st.cap = [];
-          buildWave(0, tier);
-          opts.onHud(st.hp, tier >= 2 ? 5 : 3, 0, '', 'PLAYING');
+      };
+      const tutApi = {
+        get: () => isTut,
+        set: (v, startNow) => {
+          isTut = !!v;
+          if (isTut) { tutDone[0] = false; tutDone[1] = false; tutDone[2] = false; }
+          renderTutUi();
+          if (onTutRestart) onTutRestart(startNow);
         },
-        dash: () => { if (st.status === 'PLAYING' && st.cd <= 0) { st.dash = 0.22; st.inv = 0.28; st.cd = 1.6; } },
-        setJoy: (x, y) => { st.joy = { x, y }; }
-      });
-
-      let disposed = false, fid = 0, lastTier = opts.getTier();
-      const clock = new THREE.Clock();
-      const afterDraw = createAfterDraw(renderer, () => disposed, id => { fid = id; });
-
-      function tick() {
-        if (disposed) return;
-        const dt = Math.min(0.05, clock.getDelta());
-        const el = clock.getElapsedTime();
-        const tier = opts.getTier();
-        if (tier !== lastTier) { lastTier = tier; buildWave(st.wave, tier); }
-
-        const ls = tier >= 1 ? 0.85 : 1.45;
-        l1.position.z = Math.sin(el * ls) * 4.5;
-        l2.position.x = Math.cos(el * ls * 0.9) * 4.8;
-        l1.visible = l2.visible = tier < 3;
-        cubes.forEach(c => { c.m.rotation.y += dt * 1.4; });
-
-        if (st.status === 'PLAYING') {
-          if (st.inv > 0) st.inv = Math.max(0, st.inv - dt);
-          if (st.cd > 0) st.cd = Math.max(0, st.cd - dt);
-          let vx = st.joy.x, vz = st.joy.y;
-          if (st.keys.KeyW || st.keys.ArrowUp) vz -= 1;
-          if (st.keys.KeyS || st.keys.ArrowDown) vz += 1;
-          if (st.keys.KeyA || st.keys.ArrowLeft) vx -= 1;
-          if (st.keys.KeyD || st.keys.ArrowRight) vx += 1;
-          let spd = 5.4;
-          if (st.dash > 0) { st.dash -= dt; vx = st.dx; vz = st.dz; spd = 13; }
-          else { const m = Math.hypot(vx, vz); if (m > 1) { vx /= m; vz /= m; } if (m > 0.1) { st.dx = vx / Math.max(1, m); st.dz = vz / Math.max(1, m); } }
-          st.px = Math.max(-6.9, Math.min(6.9, st.px + vx * spd * dt));
-          st.pz = Math.max(-6.5, Math.min(6.9, st.pz + vz * spd * dt));
-          rover.position.set(st.px, 0, st.pz);
-          if (tier < 3 && st.inv <= 0 && (Math.abs(st.pz - l1.position.z) < 0.55 || Math.abs(st.px - l2.position.x) < 0.55)) {
-            st.hp--; st.inv = 1.1;
-            opts.onHud(st.hp, tier >= 2 ? 5 : 3, st.wave, st.cap.join(''), st.hp <= 0 ? 'LOST' : 'PLAYING');
-            if (st.hp <= 0) st.status = 'LOST';
-          }
-          for (const c of cubes) {
-            if (Math.hypot(st.px - c.m.position.x, st.pz - c.m.position.z) < 1.05) {
-              if (c.isTarget) {
-                st.cap.push(c.ch);
-                if (st.wave + 1 >= opts.binaryRows.length) {
-                  st.status = 'WON';
-                  opts.onHud(st.hp, tier >= 2 ? 5 : 3, st.wave, st.cap.join(''), 'WON');
-                } else {
-                  st.wave++; st.inv = 0.7; buildWave(st.wave, tier);
-                  opts.onHud(st.hp, tier >= 2 ? 5 : 3, st.wave, st.cap.join(''), 'PLAYING');
-                }
-              } else if (st.inv <= 0 && tier < 3) {
-                st.hp--; st.inv = 1.1;
-                opts.onHud(st.hp, tier >= 2 ? 5 : 3, st.wave, st.cap.join(''), st.hp <= 0 ? 'LOST' : 'PLAYING');
-                if (st.hp <= 0) st.status = 'LOST';
-              }
-              break;
-            }
-          }
-        }
-        renderer.render(scene, camera);
-        if (isSw) afterDraw(tick); else fid = requestAnimationFrame(tick);
-      }
-      tick();
-
-      return () => {
-        disposed = true;
-        stopRo();
-        cancelAnimationFrame(fid); clearTimeout(fid);
-        window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
-        cubes.forEach(c => { c.mat.dispose(); c.tex.dispose(); });
-        renderer.dispose();
-      };
-    };
-
-    // ========== STAGE 8: 3D DOUBLE-HELIX DNA BIO-CORE BOSS ==========
-    window.__MOUNT_BOSS_3D__ = function (container, opts) {
-      const setup = createRenderer(container, opts.onWebglLost);
-      if (!setup) return () => {};
-      const { renderer, isSw, w, h } = setup;
-
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x070a0f);
-      scene.fog = new THREE.FogExp2(0x070a0f, 0.032);
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const re = new RoomEnvironment();
-      scene.environment = pmrem.fromScene(re, 0.04).texture;
-      re.dispose(); pmrem.dispose();
-
-      const camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 90);
-      camera.position.set(0, 9.5, 13.5);
-      camera.lookAt(0, 1.0, 0);
-      const stopRo = observeResize(container, renderer, camera);
-
-      scene.add(new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.85));
-      const key = new THREE.DirectionalLight(0xfff1e0, 2.0); key.position.set(6, 12, 7); scene.add(key);
-
-      const floor = new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.7, 0.35, 48), new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.75 }));
-      floor.position.y = -0.18; scene.add(floor);
-      scene.add(new THREE.PolarGridHelper(8.4, 12, 6, 64, 0x22c55e, 0x16202b));
-
-      const helix = new THREE.Group(); scene.add(helix);
-      const sAMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x14532d, emissiveIntensity: 0.8 });
-      const sBMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, emissiveIntensity: 0.8 });
-      const bGeo = new THREE.SphereGeometry(0.24, 14, 14);
-      for (let i = 0; i < 12; i++) {
-        const y = 0.55 + i * 0.36, ang = i * 0.55;
-        const a = new THREE.Mesh(bGeo, sAMat); a.position.set(Math.cos(ang)*0.9, y, Math.sin(ang)*0.9);
-        const b = new THREE.Mesh(bGeo, sBMat); b.position.set(-Math.cos(ang)*0.9, y, -Math.sin(ang)*0.9);
-        helix.add(a, b);
-      }
-
-      const CODONS = ['CCA', 'TAA', 'AAA', 'TGA', 'TTT', 'CTT', 'ATA'];
-      const nodes = CODONS.map((lbl, idx) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.7, 0.95), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x166534 }));
-        scene.add(m);
-        return { m, hp: 2, alive: !opts.initiallyDefeated, off: (Math.PI * 2 * idx) / CODONS.length };
-      });
-      if (opts.initiallyDefeated) nodes.forEach(n => { n.m.visible = false; });
-
-      const player = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.25, 4), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e }));
-      player.rotation.x = -Math.PI / 2; player.position.set(0, 0.52, 6.4); scene.add(player);
-
-      const waveMesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 12, 64), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-      waveMesh.rotation.x = Math.PI / 2; waveMesh.position.y = 0.26; waveMesh.visible = false; scene.add(waveMesh);
-      const warnMesh = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.06, 8, 48), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 }));
-      warnMesh.rotation.x = Math.PI / 2; warnMesh.position.y = 0.24; warnMesh.visible = false; scene.add(warnMesh);
-
-      const bolts = [];
-      const bBoltGeo = new THREE.SphereGeometry(0.18, 8, 8);
-      const bBoltMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
-
-      const st = { status: opts.initiallyDefeated ? 'DEFEATED' : 'READY', px: 0, pz: 6.4, hp: 3, inv: 0, jump: 0, fcd: 0, held: false, autoFire: false, wr: 1, wcd: 1.5, keys: {}, joy: { x: 0, y: 0 } };
-      const kd = (e) => { st.keys[e.code] = true; if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && st.status === 'PLAYING' && st.jump <= 0) st.jump = 0.56; };
-      const ku = (e) => { st.keys[e.code] = false; };
-      window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-
-      opts.bindApi({
-        start: () => {
-          const tier = opts.getTier();
-          st.status = 'PLAYING'; st.px = 0; st.pz = 6.4; st.hp = tier >= 1 ? 5 : 3;
-          st.inv = 0.8; st.jump = 0; waveMesh.visible = false; warnMesh.visible = false; st.wcd = 1.4;
-          nodes.forEach(n => { n.hp = 2; n.alive = true; n.m.visible = true; });
-          opts.onHud(st.hp, tier >= 1 ? 5 : 3, 0, 'PLAYING');
+        mark: (idx) => {
+          if (isTut && idx >= 0 && idx < 3 && !tutDone[idx]) { tutDone[idx] = true; renderTutUi(); }
         },
-        jump: () => { if (st.status === 'PLAYING' && st.jump <= 0) st.jump = 0.56; },
-        fire: (v) => { st.held = v; },
-        setAutoFire: (v) => { st.autoFire = v; },
-        setJoy: (x, y) => { st.joy = { x, y }; }
+        bindRestart: (fn) => { onTutRestart = fn; },
+      };
+      btnTut.onclick = () => tutApi.set(!isTut, true);
+      renderTutUi();
+
+      const vp = card.querySelector('#stage-vp');
+      const hud = card.querySelector('#stage-hud');
+      const ctrls = card.querySelector('#stage-ctrls');
+      cleanupCurrent = mountStageGame(meta.id, vp, hud, ctrls, () => assistTier, () => onWon(), tutApi);
+    }
+
+    function mountStageGame(id, vp, hud, ctrls, getTier, triggerWin, tutApi) {
+      const is3D = [2, 4, 6, 9, 10].includes(id);
+      if (!is3D) return mount2DStage(id, vp, hud, ctrls, getTier, triggerWin, tutApi);
+      return mount3DStage(id, vp, hud, ctrls, getTier, triggerWin, tutApi);
+    }
+
+    function drawGlow(ctx, x, y, r, color, alpha) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, color);
+      g.addColorStop(0.45, color);
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    let hazardPatCache = null, steelPatCache = null;
+    function getHazardPat(ctx) {
+      if (hazardPatCache) return hazardPatCache;
+      const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+      const x = c.getContext('2d');
+      x.fillStyle = '#0F172A'; x.fillRect(0, 0, 24, 24);
+      x.strokeStyle = 'rgba(245,158,11,0.55)'; x.lineWidth = 6;
+      x.beginPath(); x.moveTo(-6, 24); x.lineTo(24, -6); x.moveTo(6, 30); x.lineTo(30, 6); x.stroke();
+      return (hazardPatCache = ctx.createPattern(c, 'repeat'));
+    }
+    function getSteelPat(ctx) {
+      if (steelPatCache) return steelPatCache;
+      const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+      const x = c.getContext('2d');
+      x.fillStyle = '#0B1220'; x.fillRect(0, 0, 48, 48);
+      x.strokeStyle = 'rgba(148,163,184,0.1)'; x.lineWidth = 1;
+      x.strokeRect(0.5, 0.5, 47, 47);
+      x.fillStyle = 'rgba(255,255,255,0.03)'; x.fillRect(0, 0, 48, 2);
+      return (steelPatCache = ctx.createPattern(c, 'repeat'));
+    }
+
+    function drawBackdrop2D(ctx, W, H, accent, nowMs) {
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.24, 12, W * 0.5, H * 0.55, W * 0.78);
+      bg.addColorStop(0, '#131C31');
+      bg.addColorStop(0.55, '#090E18');
+      bg.addColorStop(1, '#04060A');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // Distant industrial skyline & volumetric light shafts
+      ctx.save();
+      ctx.fillStyle = '#060912';
+      const towers = [30, 88, 152, 230, 310, 410, 495, 575, 650];
+      towers.forEach((tx, idx) => {
+        const th = 70 + ((idx * 37) % 85), tw = 38 + (idx % 3) * 14;
+        ctx.fillRect(tx, H - th - 60, tw, th + 60);
+        ctx.fillStyle = accent; ctx.globalAlpha = 0.14;
+        ctx.fillRect(tx + 8, H - th - 50, 4, th * 0.45);
+        ctx.fillStyle = '#060912'; ctx.globalAlpha = 1;
       });
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.055; ctx.fillStyle = accent;
+      for (let i = 0; i < 3; i++) {
+        const sx = (i * 250 + Math.sin(nowMs * 0.0004 + i) * 35);
+        ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx + 68, 0); ctx.lineTo(sx + 150, H); ctx.lineTo(sx + 40, H); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      // Scrolling tech grid
+      ctx.save();
+      ctx.strokeStyle = accent; ctx.globalAlpha = 0.085; ctx.lineWidth = 1;
+      const off = (nowMs * 0.015) % 44;
+      for (let gx = off; gx < W; gx += 44) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = off; gy < H; gy += 44) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+      ctx.restore();
+    }
 
-      let disposed = false, fid = 0;
-      const clock = new THREE.Clock();
-      const afterDraw = createAfterDraw(renderer, () => disposed, id => { fid = id; });
+    function drawHero2D(ctx, px, py, facing, mode, guard, dashOn, slashT, nowMs) {
+      const col = mode === 1 ? '#38BDF8' : '#22C55E';
+      const bob = Math.sin(nowMs * 0.01) * 1.6;
+      drawGlow(ctx, px, py, dashOn ? 38 : 26, col, dashOn ? 0.8 : 0.5);
+      ctx.save();
+      ctx.translate(px, py + bob);
+      ctx.scale(facing, 1);
+      // Thruster exhaust
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath(); ctx.moveTo(-12, -2); ctx.lineTo(-22 - Math.sin(nowMs * 0.03) * 5, 2); ctx.lineTo(-12, 6); ctx.closePath(); ctx.fill();
+      // Legs & boots
+      ctx.fillStyle = '#1E293B'; ctx.fillRect(-9, 6, 7, 10); ctx.fillRect(2, 6, 7, 10);
+      // Torso armor
+      ctx.fillStyle = '#0F172A'; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-11, -10, 22, 18, 5); ctx.fill(); ctx.stroke();
+      // Pauldron + helmet + visor
+      ctx.fillStyle = col; ctx.fillRect(-6, -18, 12, 9);
+      ctx.fillStyle = '#E0F2FE'; ctx.fillRect(-1, -15, 8, 3.5);
+      // Weapon arm
+      ctx.fillStyle = mode === 1 ? '#7DD3FC' : '#6EE7B7';
+      ctx.fillRect(8, -4, mode === 1 ? 15 : 12, 4);
+      ctx.restore();
+      if (guard) {
+        ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(px, py, 24, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+      }
+      if (slashT > 0) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = mode === 1 ? '#F59E0B' : '#38BDF8'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(px + facing * 12, py, 42, facing > 0 ? -0.95 : Math.PI - 0.95, facing > 0 ? 0.95 : Math.PI + 0.95); ctx.stroke();
+        ctx.restore();
+      }
+    }
 
-      function tick() {
-        if (disposed) return;
-        const dt = Math.min(0.05, clock.getDelta());
-        const el = clock.getElapsedTime();
-        const tier = opts.getTier();
+    function drawBoss2D(ctx, bx, by, id, bossWarn, guardStance, stunT, nowMs) {
+      const bCol = stunT > 0 ? '#64748B' : bossWarn.startsWith('RED') ? '#EF4444' : bossWarn === 'AMBER' ? '#F59E0B' : id === 1 ? '#F97316' : id === 3 ? '#38BDF8' : id === 7 ? '#22C55E' : '#A855F7';
+      drawGlow(ctx, bx, by, 54, bCol, stunT > 0 ? 0.25 : 0.55);
+      ctx.save();
+      ctx.translate(bx, by + Math.sin(nowMs * 0.005) * 2.2);
+      // Shoulder pods
+      ctx.fillStyle = '#1E293B'; ctx.strokeStyle = bCol; ctx.lineWidth = 2;
+      ctx.fillRect(-30, -14, 12, 24); ctx.strokeRect(-30, -14, 12, 24);
+      ctx.fillRect(18, -14, 12, 24); ctx.strokeRect(18, -14, 12, 24);
+      // Armored octagon hull
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.moveTo(-16, -24); ctx.lineTo(16, -24); ctx.lineTo(24, -8); ctx.lineTo(18, 22);
+      ctx.lineTo(-18, 22); ctx.lineTo(-24, -8); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Crest horns
+      ctx.fillStyle = bCol;
+      ctx.beginPath(); ctx.moveTo(-14, -24); ctx.lineTo(-20, -34); ctx.lineTo(-6, -24); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(14, -24); ctx.lineTo(20, -34); ctx.lineTo(6, -24); ctx.fill();
+      // Glowing core
+      ctx.fillStyle = stunT > 0 ? '#94A3B8' : '#FFFFFF';
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = bCol; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      if (guardStance) {
+        ctx.strokeStyle = '#F97316'; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.arc(bx, by, 38, Math.PI - 0.9, Math.PI + 0.9); ctx.stroke(); ctx.lineWidth = 1;
+      }
+    }
 
-        helix.rotation.y += dt * 0.9;
-        nodes.forEach(n => {
-          if (!n.alive) return;
-          const ang = n.off + el * 0.72;
-          n.m.position.set(Math.cos(ang) * 3.45, 1.05, Math.sin(ang) * 3.45);
-          n.m.rotation.y += dt * 1.3;
-        });
+    function drawTelegraphSpark(ctx, x, y, kind, p, r) {
+      const col = kind === 'AMBER' ? '#F59E0B' : kind === 'RED' ? '#EF4444' : '#38BDF8';
+      const pr = Math.max(0, Math.min(1, p)), sr = (r || 22) * (0.65 + (1 - pr) * 0.85);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(x, y, 0, x, y, sr * 1.45);
+      g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, sr * 1.45, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.beginPath();
+      ctx.moveTo(x - sr, y); ctx.lineTo(x + sr, y); ctx.moveTo(x, y - sr); ctx.lineTo(x, y + sr); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(x, y, sr * (1.25 - pr * 0.5), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
 
-        if (st.status === 'PLAYING') {
-          if (st.inv > 0) st.inv = Math.max(0, st.inv - dt);
-          if (st.fcd > 0) st.fcd = Math.max(0, st.fcd - dt);
-          if (st.jump > 0) st.jump = Math.max(0, st.jump - dt);
+    function mount2DStage(id, vp, hud, ctrls, getTier, triggerWin, tutApi) {
+      const W = 720, H = 380;
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      vp.appendChild(canvas);
+      const ctx = canvas.getContext('2d');
+      const ov = document.createElement('div');
+      ov.className = 'overlay';
+      ov.innerHTML =
+        '<div style="font-size:18px;font-weight:700" id="ov-msg2d">พร้อมลุยด่านที่ ' + id + '</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">' +
+          '<button type="button" class="btn btn-primary" id="btn-go">เริ่มเล่น</button>' +
+          '<button type="button" class="btn btn-sky" id="btn-tut2d">เข้าด่าน Tutorial</button>' +
+        '</div>';
+      vp.appendChild(ov);
 
-          let vx = st.joy.x, vz = st.joy.y;
-          if (st.keys.KeyW || st.keys.ArrowUp) vz -= 1;
-          if (st.keys.KeyS || st.keys.ArrowDown) vz += 1;
-          if (st.keys.KeyA || st.keys.ArrowLeft) vx -= 1;
-          if (st.keys.KeyD || st.keys.ArrowRight) vx += 1;
-          const m = Math.hypot(vx, vz); if (m > 1) { vx /= m; vz /= m; }
-          st.px += vx * 6.2 * dt; st.pz += vz * 6.2 * dt;
-          const d = Math.hypot(st.px, st.pz);
-          if (d > 7.5) { st.px = st.px / d * 7.5; st.pz = st.pz / d * 7.5; }
-          if (d < 2.2 && d > 0.01) { st.px = st.px / d * 2.2; st.pz = st.pz / d * 2.2; }
-          const jh = st.jump > 0 ? Math.sin((st.jump / 0.56) * Math.PI) * 1.45 : 0;
-          player.position.set(st.px, 0.52 + jh, st.pz);
-          player.rotation.y = Math.atan2(-st.px, -st.pz);
+      const keys = {};
+      const joy = { x: 0, y: 0 };
+      const act = { attack: false, dash: false, guard: false, switchRole: false, skill: false, jump: false };
 
-          if ((st.keys.Space || st.held || st.autoFire) && st.fcd <= 0) {
-            let dx = -st.px, dz = -st.pz;
-            if (tier >= 2) {
-              let bd = Infinity;
-              for (const n of nodes) {
-                if (!n.alive) continue;
-                const nd = Math.hypot(n.m.position.x - st.px, n.m.position.z - st.pz);
-                if (nd < bd) { bd = nd; dx = n.m.position.x - st.px; dz = n.m.position.z - st.pz; }
+      mountJoystick(
+        ctrls,
+        id === 1 ? 'horizontal' : '2d',
+        id === 1 ? 'เดินซ้าย-ขวา / ปัดขึ้นกระโดด' : 'บังคับทิศทาง (WASD)',
+        (v) => { joy.x = v.x; joy.y = v.y; },
+        id === 1 ? () => { act.jump = true; } : null
+      );
+
+      const actBox = document.createElement('div');
+      actBox.className = 'ctrl-actions';
+      const row = document.createElement('div');
+      row.className = 'ctrl-row';
+      actBox.appendChild(row);
+      ctrls.appendChild(actBox);
+
+      if (id === 1) addTouchBtn(row, 'กระโดด (W)', 'btn-amber', () => { act.jump = true; });
+      addTouchBtn(row, id === 8 ? 'สลิง (Space)' : 'Dash/Evade (Space)', 'btn-sky', () => { act.dash = true; });
+      if (id === 1) addTouchBtn(row, 'Guard/Parry (K)', 'btn-orange', null, (h) => { act.guard = h; });
+      if (id === 3 || id === 7) addTouchBtn(row, 'สลับโหมด/ตัว (Q)', 'btn-orange', () => { act.switchRole = true; });
+      if (id === 3) addTouchBtn(row, 'Surge Nova (U)', 'btn-sky', () => { act.skill = true; });
+      addTouchBtn(row, id === 8 ? 'Air Strike (J)' : 'โจมตี (J)', 'btn-primary', () => { act.attack = true; });
+
+      const onKD = (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.L = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.R = true;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') { keys.U = true; if (id === 1) act.jump = true; }
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.D = true;
+        if (e.code === 'Space') { e.preventDefault(); act.dash = true; }
+        if (e.code === 'KeyJ') { e.preventDefault(); act.attack = true; }
+        if (e.code === 'KeyK') { e.preventDefault(); act.guard = true; }
+        if (e.code === 'KeyQ' || e.code === 'Tab') { e.preventDefault(); act.switchRole = true; }
+        if (e.code === 'KeyU') { e.preventDefault(); act.skill = true; }
+      };
+      const onKU = (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.L = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.R = false;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.U = false;
+        if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.D = false;
+        if (e.code === 'KeyK') act.guard = false;
+      };
+      window.addEventListener('keydown', onKD);
+      window.addEventListener('keyup', onKU);
+
+      let playing = false, px = 150, py = id === 1 ? 305 : 190, p2x = 150, p2y = 260;
+      let vx = 0, vy = 0, hp = 120, maxHp = 120, invuln = 0, facing = 1, shake = 0, slowT = 0;
+      let bx = 540, by = id === 1 ? 305 : 190, bossHp = 210, bossMax = 210, stagger = 0, stunT = 0, charge = 50, mode = 0, grapple = 0;
+      let bullets = [], pShots = [], sparks = [], popups = [], cores = [], saws = [], healOrbs = [], waves = [];
+      let timerA = 1.0, timerB = 2.0, healCd = 5.0, cageCd = 4.5, plasmaT = 0, shockR = 0, shockActive = false;
+      let bossWarn = 'IDLE', warnT = 0, comboLeft = 0, guardStance = false, weakMode = 'MELEE';
+      let slashFlash = 0, novaFlash = 0, shotWarned = false, arcWarned = false, cageWarned = false, dodgedT = 0;
+      const anchors = [{x:100,y:70},{x:225,y:62},{x:355,y:76},{x:485,y:62},{x:615,y:72}];
+      const spawnSparks = (x, y, col, n) => { for (let i = 0; i < n; i++) { const a = Math.random()*Math.PI*2, s = 80+Math.random()*200; sparks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,col,life:0.35}); } };
+      const addPop = (x, y, txt, col) => popups.push({x,y,txt,col,life:0.75});
+      const addWave = (x, y, col, maxR) => waves.push({x,y,col,r:8,maxR:maxR||72});
+
+      const resetRun = (startNow) => {
+        const tier = getTier();
+        maxHp = tier >= 1 ? 155 : 115;
+        hp = id === 8 ? (tier >= 1 ? 7 : 5) : maxHp;
+        px = 140; py = id === 1 ? 305 : id === 5 ? 305 : 190;
+        p2x = 160; p2y = 280;
+        vx = 0; vy = 0; invuln = 0; facing = 1; shake = 0; slowT = 0; dodgedT = 0;
+        bx = id === 5 ? W/2 : 535; by = id === 1 ? 305 : id === 5 ? 88 : 190;
+        bossMax = id === 1 ? 210 : id === 3 ? 320 : id === 5 ? 290 : id === 7 ? 340 : 200;
+        bossHp = bossMax;
+        stagger = 0; stunT = 0; charge = 50; mode = 0; grapple = 0; guardStance = false; weakMode = 'MELEE';
+        cores = [140,210,280,350,420,490,565,640].map((x, i) => ({ x, y: i%2?215:145, baseY: i%2?215:145, phase: i*0.9, alive: true }));
+        saws = [{x:200,y:160,r:18,vy:120},{x:340,y:240,r:20,vy:-135},{x:470,y:140,r:18,vy:145},{x:595,y:250,r:20,vy:-125}];
+        bullets = []; pShots = []; sparks = []; popups = []; healOrbs = []; waves = [];
+        timerA = 1.0; timerB = 2.0; healCd = 4.2; cageCd = 4.5; plasmaT = 0; shockActive = false;
+        bossWarn = 'IDLE'; warnT = 0; comboLeft = 0; slashFlash = 0; novaFlash = 0;
+        shotWarned = false; arcWarned = false; cageWarned = false;
+        if (startNow !== false) { playing = true; ov.classList.add('hidden'); startBgm(id); }
+      };
+      tutApi.bindRestart((s) => resetRun(s));
+      ov.querySelector('#btn-go').onclick = () => { if (tutApi.get()) tutApi.set(false, true); else resetRun(true); };
+      ov.querySelector('#btn-tut2d').onclick = () => tutApi.set(true, true);
+
+      let raf = 0, last = performance.now();
+      const tick = (now) => {
+        const dt = Math.min(0.035, (now - last) / 1000); last = now;
+        const tier = getTier();
+        if (shake > 0) shake = Math.max(0, shake - dt);
+        if (slashFlash > 0) slashFlash = Math.max(0, slashFlash - dt);
+        if (novaFlash > 0) novaFlash = Math.max(0, novaFlash - dt);
+
+        if (playing) {
+          if (invuln > 0) invuln = Math.max(0, invuln - dt);
+          if (slowT > 0) slowT = Math.max(0, slowT - dt);
+          if (stunT > 0) stunT = Math.max(0, stunT - dt);
+          if ((tier >= 5 || tutApi.get()) && id !== 8) hp = Math.min(maxHp, hp + 4 * dt);
+
+          let mx = (keys.R ? 1 : 0) - (keys.L ? 1 : 0) + joy.x;
+          let my = (keys.D ? 1 : 0) - (keys.U ? 1 : 0) + joy.y;
+          const mLen = Math.hypot(mx, my);
+          if (mLen > 1) { mx /= mLen; my /= mLen; }
+          if (Math.abs(mx) > 0.1) facing = mx > 0 ? 1 : -1;
+
+          if (id === 8) {
+            if (act.dash) { tutApi.mark(0); grapple = grapple >= 0 ? -1 : anchors.reduce((bi, a, i) => Math.hypot(a.x - px, a.y - py) < Math.hypot(anchors[bi].x - px, anchors[bi].y - py) ? i : bi, 0); }
+            vy += (tier >= 2 ? 360 : 480) * dt;
+            vx += mx * 410 * dt;
+            if (grapple >= 0) {
+              const a = anchors[grapple]; const dx = a.x - px, dy = a.y - py, d = Math.hypot(dx, dy) || 1;
+              vx += (dx / d) * 790 * dt; vy += (dy / d) * 790 * dt; vx *= 0.985; vy *= 0.985;
+            }
+            px = Math.max(20, Math.min(W - 20, px + vx * dt)); py += vy * dt;
+            dodgedT += dt; if (dodgedT > 6) tutApi.mark(2);
+            cores.forEach((c) => { if (c.alive) c.y = c.baseY + Math.sin(now * 0.003 + c.phase) * 26; });
+            saws.forEach((s) => { s.y += s.vy * dt; if (s.y < 95 || s.y > H - 48) s.vy *= -1; if (Math.hypot(s.x - px, s.y - py) < s.r + 12 && invuln <= 0) { hp -= 1; invuln = 0.8; shake = 0.25; spawnSparks(px, py, '#EF4444', 12); addWave(px, py, '#EF4444', 44); } });
+            plasmaT = (plasmaT + dt) % 5.5;
+            if (plasmaT >= 3.2 && plasmaT <= 4.2) { if (!arcWarned) { arcWarned = true; sfxWarn('RED'); } } else arcWarned = false;
+            if (plasmaT > 4.2 && Math.abs(py - 285) < 16 && invuln <= 0) { hp -= 1; invuln = 0.8; shake = 0.25; spawnSparks(px, py, '#38BDF8', 12); }
+            if (py > H - 20) {
+              if (tier >= 5 || tutApi.get()) { py = 160; vy = -200; grapple = 0; }
+              else { hp -= 1; py = 160; vx = 0; vy = -120; grapple = 0; }
+            }
+            if (hp <= 0) {
+              if (tutApi.get()) { hp = 5; invuln = 1.0; addPop(px, py - 22, 'RECOVER', '#38BDF8'); }
+              else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg2d').textContent = 'พลังชีวิตหมด ลองใหม่'; }
+            }
+            if (act.attack) {
+              slashFlash = 0.2;
+              cores.forEach((c) => { if (c.alive && Math.hypot(c.x - px, c.y - py) < 70) { c.alive = false; vy = -210; spawnSparks(c.x, c.y, '#FACC15', 14); addWave(c.x, c.y, '#FACC15', 60); addPop(c.x, c.y, 'CORE!', '#FACC15'); tutApi.mark(1); } });
+              if (cores.every((c) => !c.alive)) {
+                if (tutApi.get()) { addPop(W / 2, H / 2 - 20, 'ฝึกซ้อมครบ! รีเซ็ตแกนใหม่', '#38BDF8'); cores.forEach((c) => { c.alive = true; }); hp = 5; }
+                else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg2d').textContent = 'ผ่านด่านที่ 8 แล้ว!'; triggerWin(); }
               }
             }
-            const len = Math.max(0.01, Math.hypot(dx, dz));
-            const bm = new THREE.Mesh(bBoltGeo, bBoltMat);
-            bm.position.set(st.px, 0.72, st.pz); scene.add(bm);
-            bolts.push({ m: bm, vx: dx / len * 16, vz: dz / len * 16, life: 1.2 });
-            st.fcd = 0.2;
-          }
+          } else {
+            if (act.dash) {
+              invuln = Math.max(invuln, tier >= 3 ? 0.36 : 0.26);
+              if (id === 1 && (bossWarn === 'RED' || shockActive)) tutApi.mark(1);
+              if (id === 5 && bullets.some((b) => Math.hypot(b.x - px, b.y - py) < 62)) {
+                slowT = 2.6; addPop(px, py - 30, 'SLOW-TIME!', '#38BDF8'); addWave(px, py, '#38BDF8', 70); tutApi.mark(0);
+              }
+            }
+            const spd = act.dash ? 540 : 255;
+            if (id === 1) {
+              px = Math.max(36, Math.min(W - 36, px + mx * spd * dt));
+              if (act.jump && py >= 305) { vy = -440; if (shockActive) tutApi.mark(1); }
+              vy += 1050 * dt;
+              py = Math.min(305, py + vy * dt);
+              if (py >= 305) vy = 0;
+            } else {
+              px = Math.max(24, Math.min(W - 24, px + mx * spd * dt));
+              py = Math.max(24, Math.min(H - 24, py + my * spd * dt));
+            }
 
-          for (let i = bolts.length - 1; i >= 0; i--) {
-            const b = bolts[i];
-            b.m.position.x += b.vx * dt; b.m.position.z += b.vz * dt; b.life -= dt;
-            let rem = false;
-            for (const n of nodes) {
-              if (!n.alive) continue;
-              if (Math.hypot(b.m.position.x - n.m.position.x, b.m.position.z - n.m.position.z) < 0.95) {
-                n.hp--;
-                if (n.hp <= 0) {
-                  n.alive = false; n.m.visible = false;
-                  const dest = nodes.filter(x => !x.alive).length;
-                  if (dest === nodes.length) {
-                    st.status = 'DEFEATED'; waveMesh.visible = false; warnMesh.visible = false;
-                    opts.onHud(st.hp, tier >= 1 ? 5 : 3, dest, 'DEFEATED');
-                  } else {
-                    opts.onHud(st.hp, tier >= 1 ? 5 : 3, dest, 'PLAYING');
+            if (act.switchRole) {
+              if (id === 7) {
+                const tx = px, ty = py; px = p2x; py = p2y; p2x = tx; p2y = ty;
+                addPop(px, py - 24, 'SWITCH!', '#F97316'); addWave(px, py, '#F97316', 50); tutApi.mark(0);
+              } else if (id === 3) { tutApi.mark(0); }
+              mode = mode === 0 ? 1 : 0;
+            }
+
+            if (id === 3 && act.skill && charge >= 100) {
+              charge -= 100; novaFlash = 0.3; bullets = []; addWave(px, py, '#38BDF8', 180); tutApi.mark(2);
+              if (Math.hypot(px - bx, py - by) < 205) {
+                bossHp -= 52; spawnSparks(bx, by, '#38BDF8', 18); addPop(bx, by - 32, '-52 NOVA', '#38BDF8'); shake = 0.25;
+              }
+            }
+
+            if (id === 5) {
+              dodgedT += dt; if (dodgedT > 7) tutApi.mark(2);
+              timerA -= dt;
+              if (timerA <= 0) {
+                timerA = 0.19;
+                const dx = bx - px, dy = by - py, d = Math.hypot(dx, dy) || 1;
+                pShots.push({ x: px, y: py, vx: (dx / d) * 540, vy: (dy / d) * 540, dmg: slowT > 0 ? 5 : 1 });
+              }
+            } else if (act.attack) {
+              slashFlash = 0.18;
+              if (id === 7 && mode === 1) {
+                const dx = bx - px, dy = by - py, d = Math.hypot(dx, dy) || 1;
+                pShots.push({ x: px, y: py, vx: (dx / d) * 500, vy: (dy / d) * 500, dmg: weakMode === 'RANGED' ? 16 : 9 });
+              } else {
+                if (id === 7) {
+                  for (let oi = healOrbs.length - 1; oi >= 0; oi--) {
+                    if (Math.hypot(healOrbs[oi].x - px, healOrbs[oi].y - py) < 90) {
+                      spawnSparks(healOrbs[oi].x, healOrbs[oi].y, '#22C55E', 10); addWave(healOrbs[oi].x, healOrbs[oi].y, '#22C55E', 50);
+                      healOrbs.splice(oi, 1); tutApi.mark(1);
+                    }
                   }
                 }
-                rem = true; break;
+                if (Math.hypot(px - bx, py - by) < 118) {
+                  let dmg = stunT > 0 ? 28 : 16;
+                  if (id === 1 && guardStance && stunT <= 0 && bossWarn === 'IDLE' && Math.abs(px - bx) < 95 && py > 280) {
+                    dmg = 3; addPop(bx, by - 45, 'GUARDED!', '#FB923C'); spawnSparks(bx, by - 25, '#FB923C', 6);
+                  }
+                  if (id === 7 && weakMode === 'MELEE') dmg = 24;
+                  bossHp -= dmg;
+                  charge = Math.min(200, charge + 22);
+                  stagger = Math.min(100, stagger + 14);
+                  if (id === 3 || id === 7) tutApi.mark(id === 3 ? 1 : 2);
+                  if (stagger >= 100 && stunT <= 0) { stunT = 3.2; guardStance = false; addPop(bx, by - 60, 'STAGGER!', '#FACC15'); addWave(bx, by, '#FACC15', 90); if (id === 1) tutApi.mark(2); }
+                  spawnSparks(bx, by - 15, '#38BDF8', 10); addWave(bx, by - 15, '#38BDF8', 46);
+                  addPop(bx, by - 30, '-' + dmg, '#6EE7B7');
+                }
               }
             }
-            if (rem || b.life <= 0) { scene.remove(b.m); bolts.splice(i, 1); }
-          }
 
-          if (waveMesh.visible) {
-            warnMesh.visible = false;
-            st.wr += (tier >= 1 ? 3.2 : 5.0) * dt;
-            waveMesh.scale.setScalar(st.wr);
-            if (tier < 3 && st.inv <= 0 && jh < 0.45 && Math.abs(d - st.wr) < 0.45) {
-              st.hp--; st.inv = 1.1;
-              opts.onHud(st.hp, tier >= 1 ? 5 : 3, nodes.filter(x => !x.alive).length, st.hp <= 0 ? 'LOST' : 'PLAYING');
-              if (st.hp <= 0) st.status = 'LOST';
-            }
-            if (st.wr > 8.8) { waveMesh.visible = false; st.wcd = tier >= 1 ? 1.9 : 1.15; }
-          } else {
-            st.wcd -= dt;
-            warnMesh.visible = st.wcd <= 0.6 && st.wcd > 0;
-            if (warnMesh.visible) warnMesh.scale.setScalar(1 + (0.6 - st.wcd) * 0.45);
-            if (st.wcd <= 0) { warnMesh.visible = false; st.wr = 1.2; waveMesh.scale.setScalar(1.2); waveMesh.visible = true; }
-          }
-        }
-        renderer.render(scene, camera);
-        if (isSw) afterDraw(tick); else fid = requestAnimationFrame(tick);
-      }
-      tick();
-
-      return () => {
-        disposed = true;
-        stopRo();
-        cancelAnimationFrame(fid); clearTimeout(fid);
-        window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
-        renderer.dispose();
-      };
-    };
-  </script>
-
-  <script>
-    (function () {
-      const STORAGE_KEY = 'game_outside_game_progress_v3';
-      const MORSE_MAP = {
-        A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',
-        I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',
-        Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',
-        Y:'-.--',Z:'--..','0':'-----','1':'.----','2':'..---','3':'...--',
-        '4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.'
-      };
-      const DTMF = {
-        '1':[697,1209],'2':[697,1336],'3':[697,1477],
-        '4':[770,1209],'5':[770,1336],'6':[770,1477],
-        '7':[852,1209],'8':[852,1336],'9':[852,1477],
-        '0':[941,1336]
-      };
-
-      const isSetupMode = new URLSearchParams(window.location.search).get('setup') === 'true';
-      function norm(v) { return (v || '').trim().toUpperCase(); }
-      function sha256(v) { return CryptoJS.SHA256(norm(v)).toString(CryptoJS.enc.Hex); }
-      function loadProgress() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) return JSON.parse(raw);
-        } catch (e) {}
-        return { unlockedStage: 1, answers: {} };
-      }
-      function saveProgress(p) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {}
-      }
-
-      let progress = loadProgress();
-      let currentView = progress.unlockedStage;
-      let audioCtx = null;
-      let audioTimers = [];
-      let audioSpeed = 1.0;
-      let isPlayingAudio = false;
-      let diffTiers = {};
-      let activeCleanup = null;
-
-      function stopAudio() {
-        isPlayingAudio = false;
-        audioTimers.forEach(clearTimeout);
-        audioTimers = [];
-        if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
-      }
-
-      function cleanupStageRuntime() {
-        stopAudio();
-        if (activeCleanup) { try { activeCleanup(); } catch (e) {} activeCleanup = null; }
-      }
-
-      function playMorse(units) {
-        stopAudio();
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx || !units.length) return;
-        audioCtx = new Ctx();
-        isPlayingAudio = true;
-        const unitSec = 0.095 / audioSpeed;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine'; osc.frequency.value = 660;
-        gain.gain.setValueAtTime(0, audioCtx.currentTime);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start();
-        let cursor = audioCtx.currentTime + 0.06;
-        units.forEach((u) => {
-          const dur = Math.abs(u) * unitSec;
-          if (u > 0) {
-            gain.gain.setValueAtTime(0.0001, cursor);
-            gain.gain.linearRampToValueAtTime(0.25, cursor + 0.006);
-            gain.gain.setValueAtTime(0.25, Math.max(cursor + 0.006, cursor + dur - 0.006));
-            gain.gain.linearRampToValueAtTime(0.0001, cursor + dur);
-          }
-          cursor += dur;
-        });
-        audioTimers.push(setTimeout(() => { stopAudio(); }, Math.max(0, (cursor - audioCtx.currentTime) * 1000 + 80)));
-      }
-
-      function playDtmf(tones) {
-        stopAudio();
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx || !tones.length) return;
-        audioCtx = new Ctx();
-        isPlayingAudio = true;
-        const toneDur = 0.28 / audioSpeed;
-        const gapDur = 0.14 / audioSpeed;
-        let cursor = audioCtx.currentTime + 0.05;
-        tones.forEach(([lo, hi]) => {
-          const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator(), g = audioCtx.createGain();
-          o1.frequency.value = lo; o2.frequency.value = hi;
-          g.gain.setValueAtTime(0.0001, cursor);
-          g.gain.linearRampToValueAtTime(0.18, cursor + 0.01);
-          g.gain.setValueAtTime(0.18, cursor + toneDur - 0.01);
-          g.gain.linearRampToValueAtTime(0.0001, cursor + toneDur);
-          o1.connect(g); o2.connect(g); g.connect(audioCtx.destination);
-          o1.start(cursor); o2.start(cursor);
-          o1.stop(cursor + toneDur + 0.01); o2.stop(cursor + toneDur + 0.01);
-          cursor += toneDur + gapDur;
-        });
-        audioTimers.push(setTimeout(() => { stopAudio(); }, Math.max(0, (cursor - audioCtx.currentTime) * 1000 + 80)));
-      }
-
-      function decodeUnitsToVisualGroups(units) {
-        const groups = []; let cur = '';
-        for (const u of units) {
-          if (u > 0) cur += u === 1 ? '·' : '—';
-          else if (u <= -3) { if (cur) { groups.push(cur); cur = ''; } if (u === -7) groups.push('/'); }
-        }
-        if (cur) groups.push(cur);
-        return groups;
-      }
-
-      function renderNav() {
-        const topNav = document.getElementById('top-nav');
-        const actionBtn = document.getElementById('top-action-btn');
-        if (isSetupMode) {
-          topNav.innerHTML = '<span class="text-xs font-mono text-orange-400">โหมดผู้สร้าง (Creator Setup Mode)</span>';
-          actionBtn.textContent = 'กลับหน้าเกม';
-          actionBtn.onclick = () => { window.location.href = window.location.pathname; };
-          return;
-        }
-        actionBtn.textContent = 'เริ่มเล่นใหม่';
-        actionBtn.onclick = () => {
-          cleanupStageRuntime();
-          progress = { unlockedStage: 1, answers: {} };
-          saveProgress(progress);
-          diffTiers = {};
-          currentView = 1;
-          document.getElementById('fireworks-canvas').classList.add('hidden');
-          render();
-        };
-        const latest = progress.unlockedStage === 9 ? 8 : progress.unlockedStage;
-        topNav.innerHTML = \`
-          <button type="button" data-nav="1" class="\${currentView === 1 ? 'text-emerald-400 underline underline-offset-8' : 'text-zinc-300'} cursor-pointer">ด่านเริ่มต้น</button>
-          <button type="button" data-nav="\${latest}" class="\${currentView > 1 && currentView < 9 ? 'text-emerald-400 underline underline-offset-8' : 'text-zinc-300'} cursor-pointer">ด่านล่าสุด (\${latest}/8)</button>
-          <button type="button" data-nav="9" \${progress.unlockedStage < 9 ? 'disabled' : ''} class="\${currentView === 9 ? 'text-orange-400 underline underline-offset-8' : (progress.unlockedStage === 9 ? 'text-zinc-300 cursor-pointer' : 'text-zinc-600 cursor-not-allowed')}">\${progress.unlockedStage < 9 ? '🔒 ' : ''}ของขวัญ</button>
-        \`;
-        topNav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
-          const id = Number(b.getAttribute('data-nav'));
-          if (progress.unlockedStage >= id) { cleanupStageRuntime(); currentView = id; render(); }
-        });
-      }
-
-      function renderStageStepper() {
-        const items = [
-          { id: 1, s: '1. Signal 2D' }, { id: 2, s: '2. UV Scan 3D' }, { id: 3, s: '3. Breach 2D' }, { id: 4, s: '4. Vault 3D' },
-          { id: 5, s: '5. DTMF 2D' }, { id: 6, s: '6. Matrix 3D' }, { id: 7, s: '7. Cipher 2D' }, { id: 8, s: '8. DNA 3D' }, { id: 9, s: 'ของขวัญ' }
-        ];
-        return '<nav class="mb-4 max-w-full overflow-x-auto pb-1 sm:mb-6"><div class="flex min-w-max items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#0D1015] p-1.5">' +
-          items.map(it => {
-            const un = progress.unlockedStage >= it.id;
-            const act = currentView === it.id;
-            const cls = act
-              ? (it.id === 9 ? 'border-orange-500/60 bg-orange-500/15 text-orange-300 font-semibold' : 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300 font-semibold')
-              : (un ? 'border-transparent text-zinc-300 hover:bg-zinc-800/80 cursor-pointer' : 'border-transparent text-zinc-600 cursor-not-allowed');
-            return \`<button type="button" data-step="\${it.id}" \${act ? 'data-active-step="1"' : ''} \${un ? '' : 'disabled'} class="min-h-[40px] rounded-lg border px-3 py-1.5 font-mono text-xs whitespace-nowrap shrink-0 \${cls}">\${un ? (progress.unlockedStage > it.id ? '✓ ' : '') : '🔒 '}\${it.s}</button>\`;
-          }).join('') + '</div></nav>';
-      }
-
-      function renderDifficultyHtml(stageId, tiers, extraHtml) {
-        const lvl = diffTiers[stageId] || 0;
-        const statusText = lvl === 0 ? 'ระดับปกติ' : ('คำใบ้และตัวช่วย: ขั้นที่ ' + lvl + '/3');
-        return \`
-          <div class="mt-6 border-t border-zinc-800/80 pt-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <button type="button" id="diff-trigger-\${stageId}" \${lvl >= 3 ? 'disabled' : ''} class="min-h-[44px] rounded-lg border px-4 py-2 text-sm font-medium whitespace-nowrap \${lvl >= 3 ? 'border-zinc-800 bg-zinc-900/40 text-zinc-500 cursor-not-allowed' : 'border-orange-500/45 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20 cursor-pointer'}">
-                \${lvl >= 3 ? 'เปิดคำใบ้ครบ 3 ขั้นแล้ว' : 'ขอคำใบ้ / ลดความยาก (ขั้น ' + (lvl + 1) + '/3)'}
-              </button>
-              <span id="diff-status-\${stageId}" class="text-xs font-mono text-zinc-400 tabular-nums">\${statusText}</span>
-            </div>
-            <div id="diff-gate-\${stageId}" class="hidden mt-4 rounded-xl border border-orange-500/40 bg-[#080A0D] p-4 space-y-3"></div>
-            <div id="diff-active-\${stageId}" class="\${lvl > 0 ? 'mt-4 space-y-2.5 rounded-xl border border-orange-500/30 bg-[#0D1015] p-4' : 'hidden'}">
-              \${lvl > 0 ? '<div class="grid gap-2 sm:grid-cols-3">' + tiers.slice(0, lvl).map(t => \`<div class="rounded-lg border border-zinc-800 bg-[#080A0D] p-2.5 text-xs space-y-1"><div class="font-mono font-semibold text-emerald-400">\${t.title}</div><div class="text-zinc-300">\${t.desc}</div>\${t.hint ? '<div class="pt-1 border-t border-zinc-800/80 text-orange-200 leading-relaxed">คำใบ้: ' + t.hint + '</div>' : ''}</div>\`).join('') + '</div>' + (lvl >= 3 && extraHtml ? '<div class="pt-1">' + extraHtml + '</div>' : '') : ''}
-            </div>
-          </div>\`;
-      }
-
-      function bindDifficultyGate(stageId, tiers, extraHtml, onUnlocked) {
-        const btn = document.getElementById('diff-trigger-' + stageId);
-        const gateEl = document.getElementById('diff-gate-' + stageId);
-        if (!btn || !gateEl) return;
-        let cd = 0, iv = null, needle = 15, dir = 1, miss = 0, raf = 0;
-
-        btn.onclick = () => {
-          const nextLvl = (diffTiers[stageId] || 0) + 1;
-          if (nextLvl > 3) return;
-          if (!gateEl.classList.contains('hidden')) {
-            gateEl.classList.add('hidden');
-            clearInterval(iv); cancelAnimationFrame(raf);
-            return;
-          }
-          cd = nextLvl === 1 ? 3 : nextLvl === 2 ? 5 : 7;
-          miss = 0;
-          gateEl.classList.remove('hidden');
-          const zw = Math.min(40, nextLvl === 1 ? 28 : nextLvl === 2 ? 22 : 18);
-          gateEl.innerHTML = \`
-            <div class="flex justify-between text-xs font-mono text-orange-400">
-              <span>ปลดล็อกคำใบ้และตัวช่วย ขั้น \${nextLvl}/3</span>
-              <span id="dg-cd-\${stageId}" class="tabular-nums">รอเวลา \${cd}s</span>
-            </div>
-            <p class="text-xs text-zinc-300">รอเวลาให้ครบแล้วกด <b class="text-white">ล็อกเข็ม</b> ให้ตรงโซนสีส้ม (\${tiers[nextLvl - 1].title})</p>
-            <div class="relative h-8 w-full overflow-hidden rounded-lg border border-zinc-700 bg-[#10141A]">
-              <div id="dg-zone-\${stageId}" class="absolute top-0 bottom-0 border-x border-orange-400 bg-orange-500/30" style="left:\${50-zw/2}%;width:\${zw}%"></div>
-              <div id="dg-needle-\${stageId}" class="absolute top-0 bottom-0 w-1.5 -translate-x-1/2 bg-emerald-400" style="left:15%"></div>
-            </div>
-            <p id="dg-err-\${stageId}" class="hidden text-xs text-orange-400"></p>
-            <button id="dg-lock-\${stageId}" type="button" class="min-h-[40px] rounded-lg bg-orange-500 px-4 text-xs font-semibold text-zinc-950 cursor-pointer">ล็อกเข็ม</button>
-          \`;
-
-          const nEl = document.getElementById('dg-needle-' + stageId);
-          let lastT = performance.now();
-          function anim(now) {
-            if (gateEl.classList.contains('hidden')) return;
-            const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-            needle += dir * (1.05 + nextLvl * 0.28) * 90 * dt;
-            if (needle >= 96) { needle = 96; dir = -1; } else if (needle <= 4) { needle = 4; dir = 1; }
-            if (nEl) nEl.style.left = needle + '%';
-            raf = requestAnimationFrame(anim);
-          }
-          raf = requestAnimationFrame(anim);
-
-          clearInterval(iv);
-          iv = setInterval(() => {
-            cd = Math.max(0, cd - 1);
-            const cEl = document.getElementById('dg-cd-' + stageId);
-            if (cEl) cEl.textContent = cd > 0 ? 'รอเวลา ' + cd + 's' : 'พร้อมกดล็อก';
-            if (cd === 0) clearInterval(iv);
-          }, 1000);
-
-          document.getElementById('dg-lock-' + stageId).onclick = () => {
-            const errEl = document.getElementById('dg-err-' + stageId);
-            if (cd > 0) { errEl.textContent = 'รอเวลาอีก ' + cd + ' วินาทีก่อนกดล็อก'; errEl.classList.remove('hidden'); return; }
-            const wCur = Math.min(40, (nextLvl === 1 ? 28 : nextLvl === 2 ? 22 : 18) + miss * 4);
-            if (needle >= 50 - wCur / 2 && needle <= 50 + wCur / 2) {
-              clearInterval(iv); cancelAnimationFrame(raf);
-              gateEl.classList.add('hidden');
-              diffTiers[stageId] = nextLvl;
-              if (onUnlocked) {
-                onUnlocked(nextLvl);
-                btn.disabled = nextLvl >= 3;
-                btn.textContent = nextLvl >= 3 ? 'เปิดคำใบ้ครบ 3 ขั้นแล้ว' : 'ขอคำใบ้ / ลดความยาก (ขั้น ' + (nextLvl + 1) + '/3)';
-                document.getElementById('diff-status-' + stageId).textContent = 'คำใบ้และตัวช่วย: ขั้นที่ ' + nextLvl + '/3';
-                const actBox = document.getElementById('diff-active-' + stageId);
-                actBox.className = 'mt-4 space-y-2.5 rounded-xl border border-orange-500/30 bg-[#0D1015] p-4';
-                actBox.innerHTML = '<div class="grid gap-2 sm:grid-cols-3">' + tiers.slice(0, nextLvl).map(t => \`<div class="rounded-lg border border-zinc-800 bg-[#080A0D] p-2.5 text-xs space-y-1"><div class="font-mono font-semibold text-emerald-400">\${t.title}</div><div class="text-zinc-300">\${t.desc}</div>\${t.hint ? '<div class="pt-1 border-t border-zinc-800/80 text-orange-200 leading-relaxed">คำใบ้: ' + t.hint + '</div>' : ''}</div>\`).join('') + '</div>' + (nextLvl >= 3 && extraHtml ? '<div class="pt-1">' + extraHtml + '</div>' : '');
-              } else {
-                render();
+            if (id === 1) {
+              if (stunT <= 0) {
+                const dist = Math.abs(bx - px);
+                if (bossWarn === 'IDLE') {
+                  guardStance = dist > 90;
+                  if (dist > 88) bx += Math.sign(px - bx) * 150 * dt;
+                  timerA -= dt;
+                  if (timerA <= 0) {
+                    guardStance = false;
+                    const r = Math.random();
+                    if (r < 0.35) { bossWarn = 'RED_WAVE'; warnT = 0.65; timerA = 1.6; sfxWarn('RED'); }
+                    else if (r < 0.65) { bossWarn = 'RED'; warnT = 0.62; timerA = 1.4; sfxWarn('RED'); }
+                    else { bossWarn = 'AMBER'; comboLeft = bossHp < bossMax * 0.5 ? 3 : 2; warnT = 0.62; timerA = 1.5; sfxWarn('AMBER'); }
+                  }
+                } else {
+                  warnT -= dt;
+                  if (warnT <= 0) {
+                    if (bossWarn === 'RED_WAVE') {
+                      shockActive = true; shockR = 24; shake = 0.22; bossWarn = 'IDLE';
+                    } else {
+                      if (Math.abs(px - bx) < 120 && py > 250 && invuln <= 0) {
+                        if (bossWarn === 'AMBER' && act.guard) { stagger = Math.min(100, stagger + 35); addPop(px, py - 40, 'PARRY!', '#FACC15'); spawnSparks(px, py - 20, '#FACC15', 12); addWave(px, py - 20, '#FACC15', 65); tutApi.mark(0); }
+                        else { hp = Math.max(0, hp - (bossWarn === 'RED' ? 32 : 20)); invuln = 0.42; shake = 0.25; spawnSparks(px, py - 20, '#EF4444', 10); }
+                      }
+                      if (bossWarn === 'AMBER' && comboLeft > 1) { comboLeft -= 1; warnT = 0.44; bx += Math.sign(px - bx) * 40; sfxWarn('AMBER'); }
+                      else bossWarn = 'IDLE';
+                    }
+                  }
+                }
+              }
+              if (shockActive) {
+                shockR += 290 * dt;
+                if (Math.abs(Math.abs(px - bx) - shockR) < 18 && py > 280 && invuln <= 0) { hp = Math.max(0, hp - 22); invuln = 0.45; shake = 0.25; }
+                if (shockR > 420) shockActive = false;
               }
             } else {
-              miss++; cd += 2;
-              const nw = Math.min(40, (nextLvl === 1 ? 28 : nextLvl === 2 ? 22 : 18) + miss * 4);
-              const zEl = document.getElementById('dg-zone-' + stageId);
-              if (zEl) { zEl.style.left = (50 - nw / 2) + '%'; zEl.style.width = nw + '%'; }
-              errEl.textContent = 'พลาดเป้า! รอเพิ่ม +2 วินาที'; errEl.classList.remove('hidden');
-            }
-          };
-        };
-      }
-
-      function bindJoy(padId, knobId, onVec) {
-        const pad = document.getElementById(padId), knob = document.getElementById(knobId);
-        if (!pad || !knob) return;
-        pad.style.webkitTouchCallout = 'none';
-        pad.oncontextmenu = (e) => e.preventDefault();
-        const upd = (cx, cy) => {
-          const r = pad.getBoundingClientRect(), mr = r.width / 2 - 14;
-          let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), d = Math.hypot(dx, dy);
-          if (d > mr) { dx = dx / d * mr; dy = dy / d * mr; }
-          knob.style.transform = \`translate(\${dx}px,\${dy}px)\`;
-          onVec(dx / mr, dy / mr);
-        };
-        pad.onpointerdown = (e) => { pad.setPointerCapture(e.pointerId); upd(e.clientX, e.clientY); };
-        pad.onpointermove = (e) => { if (e.buttons > 0 || e.pressure > 0) upd(e.clientX, e.clientY); };
-        pad.onpointerup = pad.onpointercancel = () => { knob.style.transform = 'translate(0,0)'; onVec(0, 0); };
-      }
-
-      function startFireworks() {
-        const canvas = document.getElementById('fireworks-canvas');
-        if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        canvas.classList.remove('hidden');
-        const ctx = canvas.getContext('2d');
-        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-        let parts = [];
-        const colors = ['#22C55E', '#F97316', '#FACC15', '#38BDF8', '#A78BFA'];
-        function burst() {
-          const x = Math.random() * canvas.width * 0.8 + canvas.width * 0.1;
-          const y = Math.random() * canvas.height * 0.45 + canvas.height * 0.1;
-          const col = colors[Math.floor(Math.random() * colors.length)];
-          for (let i = 0; i < 40; i++) {
-            const ang = (Math.PI * 2 * i) / 40, spd = Math.random() * 4 + 1.5;
-            parts.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, a: 1, col });
-          }
-        }
-        burst(); burst();
-        const iv = setInterval(() => { if (currentView === 9) burst(); else clearInterval(iv); }, 1200);
-        function loop() {
-          if (currentView !== 9) { ctx.clearRect(0, 0, canvas.width, canvas.height); canvas.classList.add('hidden'); return; }
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          parts = parts.filter(p => p.a > 0.03);
-          for (const p of parts) {
-            p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.vx *= 0.985; p.a *= 0.975;
-            ctx.globalAlpha = p.a; ctx.fillStyle = p.col;
-            ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
-          }
-          ctx.globalAlpha = 1;
-          requestAnimationFrame(loop);
-        }
-        loop();
-      }
-
-      function renderSetup() {
-        const root = document.getElementById('app-root');
-        root.innerHTML = \`
-          <div class="space-y-6">
-            <div><div class="text-xs font-mono text-orange-400">โหมดผู้สร้าง · Creator Setup Mode</div><h1 class="mt-1 text-2xl font-bold text-white sm:text-3xl">ตั้งค่าปริศนาทั้ง 8 ด่าน</h1></div>
-            <form id="setup-form" class="grid gap-4 rounded-xl border border-zinc-800 bg-[#10141A] p-5 sm:grid-cols-2">
-              <input id="s-a1" required placeholder="ด่าน 1 Morse (A-Z, 0-9)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-a2" required placeholder="ด่าน 2 Stego (เช่น DARKCODE)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-a3" required placeholder="ด่าน 3 รางวัล 2D (เช่น ARCADE99)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-a4" required placeholder="ด่าน 4 รางวัล 3D (เช่น CUBE3D)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-a5" required placeholder="ด่าน 5 เบอร์ DTMF (ตัวเลข 0-9)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm text-white" />
-              <input id="s-a6" required placeholder="ด่าน 6 Binary (เช่น HEXCODE)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-a7" required placeholder="ด่าน 7 Shift K=13 (A-Z ล้วน)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-a8" required placeholder="ด่าน 8 DNA + ของจริง (PART1-XXXX)" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm uppercase text-white" />
-              <input id="s-key" required placeholder="Steam Key จริง" class="min-h-[44px] rounded-lg border border-zinc-700 bg-[#080A0D] px-3 font-mono text-sm text-emerald-300 sm:col-span-2" />
-              <textarea id="s-msg" rows="3" required placeholder="ข้อความอวยพรปีใหม่..." class="rounded-lg border border-zinc-700 bg-[#080A0D] p-3 text-sm text-white sm:col-span-2"></textarea>
-              <button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 font-semibold text-zinc-950 sm:col-span-2 cursor-pointer">สร้าง CONFIG เข้ารหัส 8 ด่าน</button>
-            </form>
-            <div id="setup-out" class="hidden rounded-xl border border-emerald-500/40 bg-[#10141A] p-5 space-y-3">
-              <button id="cp-cfg" type="button" class="min-h-[40px] rounded-lg bg-emerald-500 px-4 text-xs font-semibold text-zinc-950 cursor-pointer">คัดลอก CONFIG</button>
-              <pre id="cfg-txt" class="max-h-72 overflow-auto rounded-lg border border-zinc-800 bg-[#080A0D] p-3 font-mono text-xs text-emerald-300"></pre>
-            </div>
-          </div>\`;
-        document.getElementById('setup-form').onsubmit = (e) => {
-          e.preventDefault();
-          const v = [1,2,3,4,5,6,7,8].map(n => norm(document.getElementById('s-a' + n).value));
-          const [a1,a2,a3,a4,a5,a6,a7,a8] = v;
-          const units = [];
-          a1.split(/\\s+/).forEach((w, wi, wa) => {
-            for (let i = 0; i < w.length; i++) {
-              const code = MORSE_MAP[w[i]] || '';
-              for (let j = 0; j < code.length; j++) { units.push(code[j] === '.' ? 1 : 3); if (j < code.length - 1) units.push(-1); }
-              if (i < w.length - 1) units.push(-3);
-            }
-            if (wi < wa.length - 1) units.push(-7);
-          });
-          const cv = document.createElement('canvas'); cv.width = 800; cv.height = 400;
-          const ctx = cv.getContext('2d'); ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, 800, 400);
-          ctx.font = '700 100px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#030303'; ctx.fillText(a2, 400, 200);
-          const payload = JSON.stringify({ steamKey: document.getElementById('s-key').value.trim(), victoryMessage: document.getElementById('s-msg').value.trim(), senderTag: 'Game Outside Game' });
-          const cfg = {
-            stage1Hash: sha256(a1), stage1MorseUnits: units,
-            stage2Hash: sha256(a2), stage2ImageBase64: cv.toDataURL('image/png'),
-            stage3Hash: sha256(a3), stage3RewardCipher: CryptoJS.AES.encrypt(a3, a1 + a2).toString(),
-            stage4Hash: sha256(a4), stage4RewardCipher: CryptoJS.AES.encrypt(a4, a1 + a2 + a3).toString(),
-            stage5Hash: sha256(a5), stage5DtmfTones: Array.from(a5).map(d => DTMF[d]).filter(Boolean),
-            stage6Hash: sha256(a6), stage6BinaryRows: Array.from(a6).map(c => c.charCodeAt(0).toString(2).padStart(8, '0')),
-            stage7Hash: sha256(a7), stage7Cipher: a7.replace(/[A-Z]/g, c => String.fromCharCode(((c.charCodeAt(0) - 65 + 13) % 26) + 65)),
-            stage8Hash: sha256(a8),
-            encryptedVictory: CryptoJS.AES.encrypt(payload, v.join('')).toString()
-          };
-          const out = 'const CONFIG = ' + JSON.stringify(cfg, null, 2) + ';';
-          document.getElementById('cfg-txt').textContent = out;
-          document.getElementById('setup-out').classList.remove('hidden');
-          document.getElementById('cp-cfg').onclick = () => navigator.clipboard.writeText(out);
-        };
-      }
-
-      function bindForm(stageId, expectedHash, nextStage, errText) {
-        const f = document.getElementById('f' + stageId);
-        if (!f) return;
-        f.onsubmit = (e) => {
-          e.preventDefault();
-          const val = norm(document.getElementById('i' + stageId).value);
-          if (sha256(val) === expectedHash) {
-            cleanupStageRuntime();
-            progress.answers[stageId] = val;
-            progress.unlockedStage = Math.max(progress.unlockedStage, nextStage);
-            saveProgress(progress);
-            currentView = nextStage;
-            render();
-          } else {
-            const err = document.getElementById('e' + stageId);
-            err.textContent = errText;
-            err.classList.remove('hidden');
-          }
-        };
-      }
-
-      function render() {
-        renderNav();
-        if (isSetupMode) { renderSetup(); return; }
-        const root = document.getElementById('app-root');
-        const stepper = renderStageStepper();
-
-        if (currentView === 1) {
-          const groups = decodeUnitsToVisualGroups(CONFIG.stage1MorseUnits);
-          const tiers1 = [
-            { title: 'ขั้น 1 · เพิ่มเกราะโดรน', desc: 'เพิ่มพลังชีวิตเป็น 5/5 ช่อง ทนการชนได้มากขึ้น', hint: 'รหัสนี้มีทั้งหมด ' + groups.length + ' ตัวอักษร เรียงตามลำดับก้อนสัญญาณที่เก็บได้' },
-            { title: 'ขั้น 2 · สโลว์ + แม่เหล็ก', desc: 'ลดความเร็วสิ่งกีดขวาง 30% และดูดก้อนสัญญาณเข้าตัวอัตโนมัติ', hint: 'เสียงสั้น 1 จังหวะ = จุด (·) · เสียงยาว 3 จังหวะ = ขีด (—)' },
-            { title: 'ขั้น 3 · โหมดอมตะ + ชุดจุด-ขีด', desc: 'ไม่เสียพลังเมื่อชนสิ่งกีดขวาง + แสดงรหัสจุด-ขีด', hint: 'นำกลุ่มจุด-ขีดแต่ละก้อนไปเทียบกับตาราง Morse A-Z / 0-9 ตามลำดับ' }
-          ];
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 1 จาก 8</span> · เกมวิ่งเก็บสัญญาณ 2D (Cyber Runner)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">วิ่งเก็บคลื่นมอร์ส 2 มิติ (Cyber Signal Runner)</h1><p class="text-sm text-zinc-300">กระโดด/สไลด์หลบสิ่งกีดขวาง เก็บลูกแก้วสัญญาณสีฟ้าให้ครบเพื่อบันทึกเสียงรหัส Morse ทั้งหมด!</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2 text-xs font-mono sm:px-4"><span id="r1-hud">เกราะ: 3/3 · ลูกแก้ว: 0/\${groups.length}</span><span id="r1-morse" class="text-emerald-400"></span></div>
-                <div class="relative flex min-h-[215px] items-center justify-center overflow-hidden rounded-lg border border-zinc-800 bg-[#070A0F] sm:min-h-0">
-                  <canvas id="r1-cv" width="680" height="300" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="block h-auto w-full aspect-[680/300] select-none"></canvas>
-                  <div id="r1-ov" class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#070A0F]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="r1-msg" class="text-base font-bold text-white sm:text-lg">พร้อมวิ่งเก็บคลื่นสัญญาณหรือยัง?</h2><button id="r1-start" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เริ่มวิ่ง 2D</button></div>
-                </div>
-                <div class="flex flex-wrap justify-between gap-2">
-                  <div class="flex flex-wrap gap-2">
-                    <button id="r1-jmp" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-4 text-xs font-semibold text-emerald-300 select-none sm:text-sm cursor-pointer">กระโดด (Space)</button>
-                    <button id="r1-sld" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] rounded-lg border border-sky-500/50 bg-sky-500/20 px-4 text-xs font-semibold text-sky-300 select-none sm:text-sm cursor-pointer">สไลด์ (S / ลง)</button>
-                  </div>
-                  <div class="flex flex-wrap gap-2">
-                    <button id="play-btn" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-4 text-xs font-semibold text-zinc-950 cursor-pointer">ฟังเสียง Morse</button>
-                    <div class="flex gap-1 rounded-lg border border-zinc-800 bg-[#080A0D] p-1 text-xs font-mono">\${[0.6,1.0,1.4].map(sp=>\`<button type="button" data-sp="\${sp}" class="min-h-[34px] rounded px-2.5 \${audioSpeed===sp?'bg-emerald-500/20 text-emerald-300':'text-zinc-400'} cursor-pointer">\${sp}x</button>\`).join('')}</div>
-                  </div>
-                </div>
-                <form id="f1" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i1" value="\${progress.answers[1]||''}" placeholder="คำตอบจากสัญญาณ Morse..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e1" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(1, tiers1, '<div class="font-mono text-xs text-emerald-400">รหัสจุด-ขีด: ' + groups.join(' | ') + '</div>')}
-              </div>
-            </section>\`;
-          const cv = document.getElementById('r1-cv'), ctx = cv.getContext('2d');
-          const s = { st:'READY', y:230, vy:0, jumps:0, slide:0, hp:3, inv:0, col:0, spawnT:0.8, obs:[], orbs:[] };
-          function doJump() { if (s.st === 'PLAYING' && s.jumps < 2) { s.vy = -460; s.jumps++; s.slide = 0; } }
-          document.getElementById('r1-jmp').onpointerdown = doJump;
-          const r1Sld = document.getElementById('r1-sld');
-          r1Sld.onpointerdown = (e) => { r1Sld.setPointerCapture(e.pointerId); if (s.st === 'PLAYING') s.slide = 0.48; };
-          r1Sld.onpointerup = r1Sld.onpointercancel = r1Sld.onpointerleave = () => { s.slide = 0; };
-          document.getElementById('r1-start').onclick = () => {
-            const tier = diffTiers[1] || 0;
-            s.st = 'PLAYING'; s.y = 230; s.vy = 0; s.jumps = 0; s.slide = 0; s.hp = tier >= 1 ? 5 : 3; s.inv = 0.6; s.col = 0; s.obs = []; s.orbs = [];
-            document.getElementById('r1-ov').classList.add('hidden');
-            document.getElementById('r1-morse').textContent = '';
-          };
-          const kd = (e) => {
-            if (['Space','ArrowUp','KeyW','ArrowDown','KeyS'].includes(e.code) && s.st === 'PLAYING') e.preventDefault();
-            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') doJump();
-            if (e.code === 'ArrowDown' || e.code === 'KeyS') s.slide = 0.48;
-          };
-          window.addEventListener('keydown', kd);
-          let last = performance.now(), raf = 0;
-          function loop(now) {
-            const dt = Math.min(0.035, (now - last) / 1000); last = now;
-            const tier = diffTiers[1] || 0;
-            if (s.st === 'PLAYING') {
-              if (s.inv > 0) s.inv -= dt;
-              if (s.slide > 0) s.slide -= dt;
-              s.vy += 1280 * dt; s.y += s.vy * dt;
-              if (s.y >= 230) { s.y = 230; s.vy = 0; s.jumps = 0; }
-              const spd = (tier >= 2 ? 195 : 275);
-              s.spawnT -= dt;
-              if (s.spawnT <= 0) {
-                s.spawnT = 1.05 + Math.random() * 0.45;
-                if (Math.random() > 0.38) s.obs.push({ x: 700, hi: Math.random() > 0.5 });
-                if (s.col + s.orbs.length < groups.length) s.orbs.push({ x: 740, y: Math.random() > 0.5 ? 165 : 225 });
-              }
-              for (let i = s.obs.length - 1; i >= 0; i--) {
-                const o = s.obs[i]; o.x -= spd * dt;
-                const pyTop = s.slide > 0 ? s.y + 8 : s.y - 26;
-                if (tier < 3 && s.inv <= 0 && Math.abs(o.x - 110) < 18 && ((o.hi && pyTop < 214) || (!o.hi && s.y > 205))) {
-                  s.hp--; s.inv = 1.0;
-                  if (s.hp <= 0) { s.st = 'LOST'; document.getElementById('r1-msg').textContent = 'โดนสิ่งกีดขวาง! ลองวิ่งใหม่อีกครั้ง'; document.getElementById('r1-start').textContent = 'วิ่งใหม่'; document.getElementById('r1-ov').classList.remove('hidden'); }
+              const effDt = dt * (slowT > 0 ? 0.35 : 1);
+              bx = (id === 5 ? W / 2 : 500) + Math.sin(now * 0.0012) * 115;
+              if (id !== 5) by = H / 2 + Math.cos(now * 0.0015) * 95;
+              timerB -= effDt;
+              if (timerB <= 0.36 && !shotWarned) { shotWarned = true; sfxWarn('SHOT'); }
+              if (timerB <= 0) {
+                shotWarned = false;
+                timerB = id === 5 ? 0.48 : 0.96;
+                const bSpd = tier >= 3 ? 135 : 190;
+                const cnt = id === 5 ? 5 : 4;
+                for (let k = 0; k < cnt; k++) {
+                  const a = now * 0.002 + (k * Math.PI * 2) / cnt;
+                  bullets.push({ x: bx, y: by, vx: Math.cos(a) * bSpd, vy: Math.sin(a) * bSpd });
                 }
-                if (o.x < -30) s.obs.splice(i, 1);
+                const aim = Math.atan2(py - by, px - bx);
+                bullets.push({ x: bx, y: by, vx: Math.cos(aim) * (bSpd + 35), vy: Math.sin(aim) * (bSpd + 35) });
               }
-              for (let i = s.orbs.length - 1; i >= 0; i--) {
-                const ob = s.orbs[i]; ob.x -= spd * dt;
-                if (tier >= 2) { ob.x += (110 - ob.x) * 2.5 * dt; ob.y += (s.y - ob.y) * 2.5 * dt; }
-                if (Math.hypot(ob.x - 110, ob.y - (s.y - 8)) < 28) {
-                  s.orbs.splice(i, 1); s.col++;
-                  document.getElementById('r1-morse').textContent = groups.slice(0, s.col).join(' ');
-                  if (s.col >= groups.length) {
-                    s.st = 'WON'; playMorse(CONFIG.stage1MorseUnits);
-                    document.getElementById('r1-msg').textContent = 'เก็บคลื่นครบแล้ว! ฟังเสียง Morse แล้วแปลคำตอบด้านล่าง';
-                    document.getElementById('r1-start').textContent = 'วิ่งอีกรอบ';
-                    document.getElementById('r1-ov').classList.remove('hidden');
-                  }
-                } else if (ob.x < -30) s.orbs.splice(i, 1);
-              }
-              document.getElementById('r1-hud').textContent = 'เกราะ: ' + (tier >= 3 ? 'อมตะ' : s.hp + '/' + (tier >= 1 ? 5 : 3)) + ' · ลูกแก้ว: ' + s.col + '/' + groups.length;
-            }
-            ctx.fillStyle = '#070A0F'; ctx.fillRect(0, 0, 680, 300);
-            ctx.fillStyle = '#18202B'; ctx.fillRect(0, 250, 680, 50);
-            s.obs.forEach(o => { ctx.fillStyle = '#EF4444'; ctx.fillRect(o.x - 10, o.hi ? 140 : 216, 20, o.hi ? 74 : 34); });
-            s.orbs.forEach(ob => { ctx.beginPath(); ctx.arc(ob.x, ob.y, 11, 0, 6.28); ctx.fillStyle = '#38BDF8'; ctx.fill(); });
-            if (s.st !== 'READY') { ctx.fillStyle = tier >= 3 ? '#FACC15' : '#22C55E'; ctx.fillRect(96, s.slide > 0 ? s.y + 4 : s.y - 26, 28, s.slide > 0 ? 16 : 46); }
-            raf = requestAnimationFrame(loop);
-          }
-          raf = requestAnimationFrame(loop);
-          document.getElementById('play-btn').onclick = () => { if (isPlayingAudio) stopAudio(); else playMorse(CONFIG.stage1MorseUnits); };
-          document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { audioSpeed = Number(b.getAttribute('data-sp')); stopAudio(); render(); });
-          activeCleanup = () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); };
-          bindDifficultyGate(1, tiers1, '<div class="font-mono text-xs text-emerald-400">รหัสจุด-ขีด: ' + groups.join(' | ') + '</div>', () => {});
-          bindForm(1, CONFIG.stage1Hash, 2, 'รหัสยังไม่ถูก! ลองฟังใหม่อีกครั้ง');
-        } else if (currentView === 2) {
-          const tiers2 = [
-            { title: 'ขั้น 1 · ลำแสง UV กว้างขึ้น', desc: 'เพิ่มระยะส่องและขยายมุมกรวยแสง UV กว้างขึ้น', hint: 'เดินตามลูกศรสามเหลี่ยมสีเขียวบนพื้นตรงไปที่ผนังด้านทิศเหนือ' },
-            { title: 'ขั้น 2 · ชะลอโดรน +5 HP', desc: 'ชะลอลูกกลมลาดตระเวนสีแดงลง 45% และเพิ่มเกราะเป็น 5 ช่อง', hint: 'บนมือถือใช้ปุ่ม "◀ หมุน" / "หมุน ▶" คู่กับจอยสติ๊กเพื่อเล็งผนังได้นิ่งขึ้น' },
-            { title: 'ขั้น 3 · โหมด Night-Vision', desc: 'เปิดไฟสว่างทั้งห้อง + ไม่เสียพลังชีวิต', hint: 'นอกจากส่องในเกมแล้ว ยังกดโหลดไฟล์ PNG ไปปรับ Brightness/Contrast เพิ่มได้ด้วย' }
-          ];
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 2 จาก 8</span> · เกม 3 มิติ Three.js (Shadow UV 3D)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">โดรนส่องไฟ UV ในห้องมืด 3 มิติ (Shadow UV 3D)</h1><p class="text-sm text-zinc-300">บังคับโดรนส่องไฟฉาย UV ไปที่กำแพงสีดำฝั่งเหนือเพื่ออ่านรหัสลับ #030303 หรือดาวน์โหลดภาพ PNG ไปเร่ง Contrast เอง</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2 text-xs font-mono sm:px-4"><span id="u2-hud">เกราะ: 3/3</span><span class="text-sky-400">ปัดจอ 3D หรือกดปุ่มหมุนเพื่อส่ายไฟฉาย UV</span></div>
-                <div class="relative h-[260px] w-full overflow-hidden rounded-lg border border-zinc-800 bg-[#030508] sm:h-[380px]">
-                  <div id="u2-mount" class="h-full w-full"></div>
-                  <div id="u2-ov" class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#030508]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="u2-msg" class="text-base font-bold text-white sm:text-lg">เข้าสำรวจห้องมืด 3 มิติ</h2><button id="u2-start" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เปิดไฟฉายเข้าห้อง 3D</button></div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3">
-                  <div class="flex items-center gap-3">
-                    <div id="u2-joy" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-[#10141A] select-none"><div id="u2-jk" class="h-9 w-9 rounded-full bg-emerald-500/80"></div></div>
-                    <div class="flex gap-1.5">
-                      <button id="u2-tl" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] rounded-lg border border-zinc-700 bg-[#10141A] px-3 font-mono text-xs text-zinc-200 active:bg-emerald-500/20 select-none cursor-pointer">◀ หมุน</button>
-                      <button id="u2-tr" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] rounded-lg border border-zinc-700 bg-[#10141A] px-3 font-mono text-xs text-zinc-200 active:bg-emerald-500/20 select-none cursor-pointer">หมุน ▶</button>
-                    </div>
-                  </div>
-                  <button id="dl-stego" type="button" class="min-h-[44px] rounded-lg border border-zinc-700 bg-zinc-900 px-4 text-xs font-medium text-zinc-200 cursor-pointer">โหลดภาพต้นฉบับ PNG</button>
-                </div>
-                <form id="f2" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i2" value="\${progress.answers[2]||''}" placeholder="รหัสที่อ่านได้จากกำแพงหรือ PNG..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e2" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(2, tiers2, '<div class="text-xs text-emerald-300">เปิดโหมด Night-Vision แล้ว หันหน้าเข้าหากำแพงฝั่งเหนือจะเห็นรหัสทันที</div>')}
-              </div>
-            </section>\`;
-          let u2Api = null;
-          if (window.__MOUNT_UV_3D__) {
-            activeCleanup = window.__MOUNT_UV_3D__(document.getElementById('u2-mount'), {
-              imageBase64: CONFIG.stage2ImageBase64,
-              getTier: () => diffTiers[2] || 0,
-              bindApi: (api) => { u2Api = api; },
-              onHud: (hp, maxHp, st) => {
-                document.getElementById('u2-hud').textContent = 'เกราะ: ' + ((diffTiers[2]||0) >= 3 ? 'อมตะ' : hp + '/' + maxHp);
-                if (st === 'LOST') { document.getElementById('u2-msg').textContent = 'พลังเกราะโดรนหมดแล้ว'; document.getElementById('u2-start').textContent = 'เริ่มสแกนใหม่'; document.getElementById('u2-ov').classList.remove('hidden'); }
-              }
-            });
-          }
-          document.getElementById('u2-start').onclick = () => { document.getElementById('u2-ov').classList.add('hidden'); u2Api?.start(); };
-          bindJoy('u2-joy', 'u2-jk', (x, y) => u2Api?.setJoy(x, y));
-          const tl = document.getElementById('u2-tl'), tr = document.getElementById('u2-tr');
-          tl.onpointerdown = (e) => { tl.setPointerCapture(e.pointerId); u2Api?.setTurn(-1); };
-          tl.onpointerup = tl.onpointercancel = tl.onpointerleave = () => u2Api?.setTurn(0);
-          tr.onpointerdown = (e) => { tr.setPointerCapture(e.pointerId); u2Api?.setTurn(1); };
-          tr.onpointerup = tr.onpointercancel = tr.onpointerleave = () => u2Api?.setTurn(0);
-          document.getElementById('dl-stego').onclick = () => { const a = document.createElement('a'); a.href = CONFIG.stage2ImageBase64; a.download = 'dark_layer_clue.png'; a.click(); };
-          bindDifficultyGate(2, tiers2, '<div class="text-xs text-emerald-300">เปิดโหมด Night-Vision แล้ว หันหน้าเข้าหากำแพงฝั่งเหนือจะเห็นรหัสทันที</div>', () => {});
-          bindForm(2, CONFIG.stage2Hash, 3, 'รหัสยังไม่ถูก ลองส่องไฟ UV ไปที่ผนังทางทิศเหนือหรือโหลด PNG ไปปรับ Contrast');
-        } else if (currentView === 3) {
-          const tiers3 = [
-            { title: 'ขั้น 1 · เกราะ 5 + Dash ไว', desc: 'เพิ่มเกราะเป็น 5 ช่อง และลดคูลดาวน์ Phase Dash เหลือ 1 วินาที', hint: 'Phase Dash ทำให้หลบจุดที่เลเซอร์หมุนหรือลูกกลมแดงพาดผ่านได้ชั่วขณะ' },
-            { title: 'ขั้น 2 · สโลว์ศัตรู 45%', desc: 'ลดความเร็วลูกกลมกับเลเซอร์ลง 45%', hint: 'เก็บ Data Core สีฟ้าทั้ง 5 จุดให้ครบ แล้วจึงวิ่งเข้าวงกลมสีเขียวกลางห้อง' },
-            { title: 'ขั้น 3 · โหมดเกราะอมตะ', desc: 'ไม่รับความเสียหายจากกับดักและลูกกลมทุกชนิด', hint: 'เมื่อผ่านด่าน ให้นำตัวอักษรมาเรียงตามเลข #1 → #N เพื่อกรอกคำตอบ' }
-          ];
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 3 จาก 8</span> · เกม 2 มิติ (Core Breach 2D)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">เขาวงกตเก็บคอร์พลังงาน 2 มิติ (Core Breach 2D)</h1><p class="text-sm text-zinc-300">เก็บ Data Core สีฟ้าทั้ง 5 จุดแล้วเข้าวงกลมสีเขียวกลางห้อง!</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap justify-between gap-2 font-mono text-xs bg-[#080A0D] p-3 rounded-lg border border-zinc-800"><span id="g2d-hud">เกราะ: 3/3 · Core: 0/5</span><span id="g2d-dash" class="text-emerald-400">Dash พร้อม</span></div>
-                <div class="relative flex min-h-[225px] items-center justify-center overflow-hidden rounded-lg border border-zinc-800 bg-[#07090C] sm:min-h-0">
-                  <canvas id="c2d" width="680" height="420" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="block h-auto w-full aspect-[680/420] select-none"></canvas>
-                  <div id="g2d-ov" class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#07090C]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="g2d-msg" class="text-base font-bold text-white sm:text-lg">พร้อมเก็บ Data Core ทั้ง 5 จุดหรือยัง?</h2><button id="g2d-start" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เริ่มเกม 2D</button></div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3">
-                  <div id="joy" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-[#10141A] select-none"><div id="joy-k" class="h-9 w-9 rounded-full bg-emerald-500/80"></div></div>
-                  <button id="dash-btn" type="button" class="min-h-[52px] rounded-xl border border-emerald-400 bg-emerald-500/20 px-4 text-xs font-semibold text-emerald-300 sm:px-5 sm:text-sm cursor-pointer">PHASE DASH (Space)</button>
-                </div>
-                <form id="f3" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i3" value="\${progress.answers[3]||''}" placeholder="รหัสที่ได้หลังชนะ 2D..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e3" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(3, tiers3, '')}
-              </div>
-            </section>\`;
-          const cv = document.getElementById('c2d'), ctx = cv.getContext('2d');
-          const walls = [{x:0,y:0,w:680,h:16},{x:0,y:404,w:680,h:16},{x:0,y:0,w:16,h:420},{x:664,y:0,w:16,h:420},{x:120,y:16,w:18,h:135},{x:120,y:245,w:18,h:159},{x:250,y:95,w:180,h:18},{x:250,y:305,w:180,h:18},{x:250,y:113,w:18,h:65},{x:412,y:240,w:18,h:65},{x:542,y:16,w:18,h:155},{x:542,y:265,w:18,h:139}];
-          const s = { st:'READY', px:64, py:210, hp:3, inv:0, dash:0, cd:0, dvx:1, dvy:0, keys:{}, joy:{x:0,y:0}, nodes:[], sens:[], las:[], mines:[] };
-          function reset2d() {
-            const tier = diffTiers[3] || 0;
-            s.st='PLAYING'; s.px=64; s.py=210; s.hp=tier>=1?5:3; s.inv=0.8; s.dash=0; s.cd=0;
-            s.nodes=[{x:64,y:58},{x:64,y:362},{x:340,y:54},{x:616,y:60},{x:616,y:362}].map(p=>({...p,c:false}));
-            s.sens=[{x:192,y:60,vx:0,vy:168},{x:486,y:350,vx:0,vy:-182},{x:340,y:155,vx:195,vy:0},{x:340,y:265,vx:-195,vy:0}];
-            s.las=[{x:192,y:210,a:0,sp:1.85,l:74},{x:486,y:210,a:1.57,sp:-2.05,l:74}];
-            s.mines=[{x:64,y:130,p:0,r:34},{x:340,y:368,p:1.6,r:36},{x:616,y:210,p:2.8,r:38}];
-            document.getElementById('g2d-ov').classList.add('hidden');
-          }
-          function hitWall(cx, cy, cr, w) { const x=Math.max(w.x,Math.min(cx,w.x+w.w)), y=Math.max(w.y,Math.min(cy,w.y+w.h)); return (cx-x)**2+(cy-y)**2 < cr*cr; }
-          function segDist(px,py,x1,y1,x2,y2){ const l2=(x2-x1)**2+(y2-y1)**2; let t=Math.max(0,Math.min(1,((px-x1)*(x2-x1)+(py-y1)*(y2-y1))/l2)); return Math.hypot(px-(x1+t*(x2-x1)),py-(y1+t*(y2-y1))); }
-          function doDash(){ const tier=diffTiers[3]||0; if(s.st==='PLAYING'&&s.cd<=0){ s.dash=0.19; s.inv=0.24; s.cd=tier>=1?1.0:2.0; } }
-          document.getElementById('g2d-start').onclick = reset2d;
-          document.getElementById('dash-btn').onclick = doDash;
-          const kd = (e) => { if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)&&s.st==='PLAYING') e.preventDefault(); s.keys[e.code]=true; if(e.code==='Space') doDash(); };
-          const ku = (e) => { s.keys[e.code]=false; };
-          window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-          bindJoy('joy', 'joy-k', (x, y) => { s.joy = { x, y }; });
-          let last = performance.now(), raf = 0;
-          function loop(now) {
-            const dt = Math.min(0.035, (now - last) / 1000); last = now;
-            const tier = diffTiers[3] || 0;
-            const em = tier >= 2 ? 0.55 : 1.0;
-            if (s.st === 'PLAYING') {
-              if(s.inv>0) s.inv-=dt; if(s.cd>0) s.cd=Math.max(0,s.cd-dt);
-              let vx=s.joy.x, vy=s.joy.y;
-              if(s.keys.KeyW||s.keys.ArrowUp) vy-=1; if(s.keys.KeyS||s.keys.ArrowDown) vy+=1;
-              if(s.keys.KeyA||s.keys.ArrowLeft) vx-=1; if(s.keys.KeyD||s.keys.ArrowRight) vx+=1;
-              let spd=165;
-              if(s.dash>0){ s.dash-=dt; vx=s.dvx; vy=s.dvy; spd=420; }
-              else { const m=Math.hypot(vx,vy); if(m>1){vx/=m;vy/=m;} if(m>0.1){s.dvx=vx/m;s.dvy=vy/m;} }
-              const nx = s.px + vx * spd * dt;
-              if (!walls.some(w => hitWall(nx, s.py, 11, w))) { s.px = nx; }
-              else if (Math.abs(vx) > 0.25) {
-                for (const ng of [-5, 5]) { if (!walls.some(w => hitWall(nx, s.py + ng, 11, w))) { s.py += ng * 0.45; s.px = nx; break; } }
-              }
-              const ny = s.py + vy * spd * dt;
-              if (!walls.some(w => hitWall(s.px, ny, 11, w))) { s.py = ny; }
-              else if (Math.abs(vy) > 0.25) {
-                for (const ng of [-5, 5]) { if (!walls.some(w => hitWall(s.px + ng, ny, 11, w))) { s.px += ng * 0.45; s.py = ny; break; } }
-              }
-              s.sens.forEach(sn => {
-                if(walls.some(w=>hitWall(sn.x+sn.vx*em*dt,sn.y,10,w))) sn.vx*=-1; else sn.x+=sn.vx*em*dt;
-                if(walls.some(w=>hitWall(sn.x,sn.y+sn.vy*em*dt,10,w))) sn.vy*=-1; else sn.y+=sn.vy*em*dt;
-              });
-              s.las.forEach(l => l.a += l.sp * em * dt);
-              s.mines.forEach(m => m.p = (m.p + dt * 1.45 * em) % (Math.PI * 2));
-              let col = 0;
-              s.nodes.forEach(n => { if(!n.c && Math.hypot(s.px-n.x,s.py-n.y)<22) n.c=true; if(n.c) col++; });
-              document.getElementById('g2d-hud').textContent = 'เกราะ: ' + (tier>=3?'อมตะ':s.hp+'/'+(tier>=1?5:3)) + ' · Core: ' + col + '/5';
-              document.getElementById('g2d-dash').textContent = s.cd<=0 ? 'Dash พร้อม' : 'คูลดาวน์';
-              if(col === 5 && Math.hypot(s.px-340,s.py-210)<29) {
-                s.st = 'WON';
-                const dec = CryptoJS.AES.decrypt(CONFIG.stage3RewardCipher, norm(progress.answers[1]) + norm(progress.answers[2])).toString(CryptoJS.enc.Utf8);
-                const items = dec.split('').map((ch, i) => ({ pos: i + 1, ch }));
-                const chips = [...items.filter(x => x.pos % 2 === 1).reverse(), ...items.filter(x => x.pos % 2 === 0)];
-                document.getElementById('g2d-msg').innerHTML = 'ปลดล็อกชิ้นส่วนรหัสทั้ง ' + chips.length + ' ตำแหน่งแล้ว!<div class="mt-2 flex flex-wrap justify-center gap-1.5">' + chips.map(it => '<span class="rounded border border-emerald-500/45 bg-[#0D1411] px-2 py-0.5 font-mono text-xs text-emerald-300"><span class="text-zinc-400">#' + it.pos + ':</span> ' + it.ch + '</span>').join('') + '</div><div class="mt-1.5 text-xs font-normal text-zinc-300">เรียงตามเลข 1 → ' + chips.length + ' แล้วกรอกด้านล่าง</div>';
-                document.getElementById('g2d-start').textContent = 'เล่นอีกรอบ';
-                document.getElementById('g2d-ov').classList.remove('hidden');
-              }
-              if(tier < 3 && s.inv<=0 && s.st==='PLAYING') {
-                let hit = s.sens.some(sn=>Math.hypot(s.px-sn.x,s.py-sn.y)<19) ||
-                  s.las.some(l=>segDist(s.px,s.py,l.x-Math.cos(l.a)*l.l,l.y-Math.sin(l.a)*l.l,l.x+Math.cos(l.a)*l.l,l.y+Math.sin(l.a)*l.l)<14) ||
-                  s.mines.some(m=>Math.sin(m.p)>0.45 && Math.hypot(s.px-m.x,s.py-m.y)<11+m.r*((Math.sin(m.p)-0.45)/0.55));
-                if(hit){ s.hp--; s.inv=1.1; if(s.hp<=0){ s.st='LOST'; document.getElementById('g2d-msg').textContent='ระบบล่ม! ลองใหม่อีกครั้ง'; document.getElementById('g2d-start').textContent='ลองใหม่'; document.getElementById('g2d-ov').classList.remove('hidden'); } }
+              if (id === 7) {
+                healCd -= dt;
+                if (healCd <= 0 && healOrbs.length < 2) { healCd = 6.5; healOrbs.push({ x: 160 + Math.random()*380, y: 70 + Math.random()*220, hp: 1 }); }
+                if (healOrbs.length > 0) bossHp = Math.min(bossMax, bossHp + healOrbs.length * 4 * dt);
+                cageCd -= dt;
+                if (cageCd <= 0.55 && !cageWarned) { cageWarned = true; sfxWarn('RED'); }
+                if (cageCd <= 0) { cageWarned = false; cageCd = 4.6; weakMode = weakMode === 'MELEE' ? 'RANGED' : 'MELEE'; addPop(bx, by - 35, 'แพ้ทาง: ' + weakMode, '#38BDF8'); }
               }
             }
-            ctx.fillStyle='#07090C'; ctx.fillRect(0,0,680,420);
-            ctx.fillStyle='#18202B'; walls.forEach(w=>ctx.fillRect(w.x,w.y,w.w,w.h));
-            ctx.beginPath(); ctx.arc(340,210,20,0,6.28); ctx.strokeStyle=s.nodes.every(n=>n.c)?'#22C55E':'#3F3F46'; ctx.lineWidth=2.5; ctx.stroke();
-            s.mines.forEach(m=>{ const p=Math.sin(m.p); if(p>0.45){ ctx.beginPath(); ctx.arc(m.x,m.y,m.r*((p-0.45)/0.55),0,6.28); ctx.fillStyle='rgba(239,68,68,0.35)'; ctx.fill(); } ctx.beginPath(); ctx.arc(m.x,m.y,5,0,6.28); ctx.fillStyle='#F97316'; ctx.fill(); });
-            s.las.forEach(l=>{ ctx.beginPath(); ctx.moveTo(l.x-Math.cos(l.a)*l.l,l.y-Math.sin(l.a)*l.l); ctx.lineTo(l.x+Math.cos(l.a)*l.l,l.y+Math.sin(l.a)*l.l); ctx.strokeStyle='#EF4444'; ctx.lineWidth=3.5; ctx.stroke(); });
-            s.nodes.forEach(n=>{ if(!n.c){ ctx.fillStyle='#38BDF8'; ctx.fillRect(n.x-7,n.y-7,14,14); } });
-            s.sens.forEach(sn=>{ ctx.beginPath(); ctx.arc(sn.x,sn.y,10,0,6.28); ctx.fillStyle='#EF4444'; ctx.fill(); });
-            if(s.st!=='READY'){ ctx.beginPath(); ctx.arc(s.px,s.py,11,0,6.28); ctx.fillStyle=s.dash>0?'#FACC15':'#22C55E'; ctx.fill(); }
-            raf = requestAnimationFrame(loop);
-          }
-          raf = requestAnimationFrame(loop);
-          activeCleanup = () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-          bindDifficultyGate(3, tiers3, '', () => {});
-          bindForm(3, CONFIG.stage3Hash, 4, 'รหัสไม่ถูกต้อง! ต้องผ่านเกม 2D ก่อน');
-        } else if (currentView === 4) {
-          const tiers4 = [
-            { title: 'ขั้น 1 · ชะลอโล่ + ป้ายเรืองแสง', desc: 'ลดความเร็วโล่หมุนลงและเร่งแสงป้ายใต้ฐานให้เห็นชัด', hint: 'กดปุ่ม "ส่องใต้ฐาน" เพื่อดูสมการ — จำนวนเฉพาะ 2 ตัวแรกคือ 2 และ 3' },
-            { title: 'ขั้น 2 · วงแหวนชี้เป้าถัดไป', desc: 'เปิดเกราะ X-Ray อัตโนมัติ + ชะลอโล่แดง', hint: 'หมุนกล้องหามุมว่างแล้วค่อยแตะเสาที่ต้องการให้ถูกลำดับ' },
-            { title: 'ขั้น 3 · ปิดโล่ป้องกันทั้งหมด', desc: 'ถอดโล่หมุนสีแดงออกทั้งหมด พร้อมสรุปลำดับเสา 1-2-3-4 ด้านล่าง', hint: 'เมื่อได้ชิ้นส่วนรหัสแล้ว ให้เรียงตามหมายเลข #1 → #N ก่อนกรอกคำตอบ' }
-          ];
-          function renderVaultChips(sec) {
-            const box = document.getElementById('v3d-chips');
-            if (!box || !sec) return;
-            const items = sec.split('').map((ch, idx) => ({ pos: idx + 1, ch }));
-            const chips = [...items.filter(x => x.pos % 2 === 0).reverse(), ...items.filter(x => x.pos % 2 === 1)];
-            box.className = 'space-y-2 rounded-lg border border-emerald-500/50 bg-emerald-500/10 p-4';
-            box.innerHTML = '<div class="text-xs font-mono text-emerald-400">VAULT DECRYPTED · เรียงตัวอักษรตามเลข #1 → #' + chips.length + '</div><div class="flex flex-wrap gap-1.5">' + chips.map(it => '<span class="rounded-md border border-emerald-500/40 bg-[#080A0D] px-2.5 py-1 font-mono text-sm text-emerald-300"><span class="text-zinc-400">#' + it.pos + ':</span> ' + it.ch + '</span>').join('') + '</div>';
-          }
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 4 จาก 8</span> · เกม 3 มิติ (Spatial Vault 3D)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">ตู้เซฟ 3 มิติและเสาพลังงาน (Spatial Vault 3D)</h1><p class="text-sm text-zinc-300">หมุนกล้องหรือกดปุ่ม ส่องใต้ฐาน เพื่อแก้สมการหาลำดับ 1–4 จากนั้นเล็งจังหวะหลบโล่สีแดงที่หมุนบังเสาแล้วแตะเปิดเสาทั้ง 4 ต้นให้ถูกลำดับ</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2.5 text-xs font-mono">
-                  <span id="v3d-fb" class="text-zinc-200">สำรวจใต้ฐาน Vault 3D เพื่อหาลำดับ แล้วแตะเปิดเสาทั้ง 4</span>
-                  <span id="v3d-cnt" class="text-emerald-400 shrink-0">\${progress.unlockedStage > 4 ? '4/4' : '0/4'}</span>
-                </div>
-                <div class="relative h-[310px] w-full overflow-hidden rounded-lg border border-zinc-800 bg-[#070A0F] sm:h-[420px]">
-                  <div id="v3d-mount" class="h-full w-full"></div>
-                  <div class="absolute bottom-3 left-1/2 flex w-[92%] max-w-lg -translate-x-1/2 flex-wrap justify-center gap-2 rounded-xl border border-zinc-700 bg-[#090B0E]/95 p-2">
-                    <button id="v3d-peek" type="button" class="min-h-[38px] rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-200 whitespace-nowrap cursor-pointer">ส่องใต้ฐาน</button>
-                    <button id="v3d-exp" type="button" class="min-h-[38px] rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-200 whitespace-nowrap cursor-pointer">แยกชิ้นส่วนเกราะ</button>
-                    <button id="v3d-rst" type="button" class="min-h-[38px] rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-200 whitespace-nowrap cursor-pointer">รีเซ็ตมุมกล้อง</button>
-                  </div>
-                </div>
-                <div id="v3d-chips" class="hidden"></div>
-                <form id="f4" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i4" value="\${progress.answers[4]||''}" placeholder="รหัสในแกนกลาง 3D..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e4" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(4, tiers4, '<div class="font-mono text-xs text-emerald-400">ลำดับเสา: 1. ▲ พีระมิดเขียว → 2. ◆ คริสตัลส้ม → 3. ● แกนฟ้า → 4. ★ วงแหวนทอง</div>')}
-              </div>
-            </section>\`;
-          let ctrlApi = null, peekingBase = false;
-          const getSec4 = () => CryptoJS.AES.decrypt(CONFIG.stage4RewardCipher, norm(progress.answers[1]) + norm(progress.answers[2]) + norm(progress.answers[3])).toString(CryptoJS.enc.Utf8);
-          if (progress.unlockedStage > 4) renderVaultChips(getSec4());
-          if (window.__MOUNT_VAULT_3D__) {
-            activeCleanup = window.__MOUNT_VAULT_3D__(document.getElementById('v3d-mount'), {
-              initiallyOpened: progress.unlockedStage > 4,
-              getTier: () => diffTiers[4] || 0,
-              getSecret: getSec4,
-              onUpdate: (count, opened, msg) => {
-                document.getElementById('v3d-fb').textContent = msg;
-                document.getElementById('v3d-cnt').textContent = count + '/4';
-                if (opened) renderVaultChips(getSec4());
-              },
-              bindControls: (api) => { ctrlApi = api; }
-            });
-          }
-          const peekBtn = document.getElementById('v3d-peek');
-          peekBtn.onclick = () => {
-            if (peekingBase) { peekingBase = false; ctrlApi?.resetCam(); peekBtn.textContent = 'ส่องใต้ฐาน'; }
-            else { peekingBase = true; ctrlApi?.peekBase(); peekBtn.textContent = 'กลับมุมปกติ'; }
-          };
-          document.getElementById('v3d-exp').onclick = () => ctrlApi?.toggleExplode();
-          document.getElementById('v3d-rst').onclick = () => { peekingBase = false; peekBtn.textContent = 'ส่องใต้ฐาน'; ctrlApi?.resetCam(); };
-          bindDifficultyGate(4, tiers4, '<div class="font-mono text-xs text-emerald-400">ลำดับเสา: 1. ▲ พีระมิดเขียว → 2. ◆ คริสตัลส้ม → 3. ● แกนฟ้า → 4. ★ วงแหวนทอง</div>', () => {});
-          bindForm(4, CONFIG.stage4Hash, 5, 'รหัสไม่ถูกต้อง! ต้องปลดล็อก Vault 3D ก่อน');
-        } else if (currentView === 5) {
-          const LOW = [697, 770, 852, 941], HIGH = [1209, 1336, 1477];
-          const tiers5 = [
-            { title: 'ขั้นที่ 1 · เสริมเกราะ & ลดสปีด', desc: 'เพิ่มเกราะเป็น 5 และชะลอตัวเลขตกลง 35%', hint: 'กดเปิด "Auto-Fire: เปิด" เพื่อยิงต่อเนื่องแล้วโฟกัสการเลื่อนซ้าย-ขวาได้' },
-            { title: 'ขั้นที่ 2 · ปิดกระสุน EMP ศัตรู', desc: 'ไม่มีกระสุนแดงยิงสวน + แสดงค่าความถี่ Hz ประจำเวฟ', hint: 'ดู ROW กับ COL ด้านบนแล้วเทียบกับตาราง 3×4 เพื่อเลือกเลขให้ถูก' },
-            { title: 'ขั้นที่ 3 · ล็อกเป้าสีทอง + อมตะ', desc: 'ไฮไลต์ตัวเลขที่ถูกด้วยสีทองทุกเวฟ + ไม่เสียพลังชีวิต', hint: 'ยิงวงกลมสีทองให้ครบทุกเวฟแล้วนำตัวเลขที่ได้ไปกรอกคำตอบ' }
-          ];
-          const extra5 = '<div class="flex flex-wrap gap-2 font-mono text-xs text-emerald-300">' + CONFIG.stage5DtmfTones.map((p,i)=>'<span class="rounded border border-zinc-800 px-2 py-1">#'+(i+1)+': ['+p[0]+'Hz / '+p[1]+'Hz]</span>').join('') + '</div>';
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 5 จาก 8</span> · เกมยิงสัญญาณ 2D (DTMF Shooter 2D)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">ป้อมปืนรับสัญญาณคลื่นคู่ 2 มิติ (DTMF Shooter 2D)</h1><p class="text-sm text-zinc-300">ฟังเสียง Dual-Tone แล้วเทียบค่า Row/Col บนแผงปุ่มโทรศัพท์ จากนั้นบังคับป้อมปืนยิงตัวเลขที่ตรงกับคลื่นเสียงให้ครบทั้ง \${CONFIG.stage5DtmfTones.length} คลื่น</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2 text-xs font-mono sm:px-4"><span id="s5-hud">เกราะ: 3/3 · เวฟ: 1/\${CONFIG.stage5DtmfTones.length}</span><span id="s5-band" class="text-orange-300">ROW - | COL -</span><span id="s5-cap" class="text-emerald-400">รหัส: -</span></div>
-                <div class="relative flex min-h-[215px] items-center justify-center overflow-hidden rounded-lg border border-zinc-800 bg-[#070A0F] sm:min-h-0">
-                  <canvas id="s5-cv" width="680" height="380" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="block h-auto w-full aspect-[680/380] select-none"></canvas>
-                  <div id="s5-ov" class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#070A0F]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="s5-msg" class="text-base font-bold text-white sm:text-lg">พร้อมยิงจับตัวเลขจากคลื่นเสียง DTMF หรือยัง?</h2><button id="s5-start" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เริ่มเกม 2D</button></div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] p-3">
-                  <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
-                    <button id="s5-l" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] min-w-0 rounded-lg border border-zinc-700 bg-[#10141A] px-2 font-mono text-xs select-none sm:min-w-[68px] sm:px-3 sm:text-sm cursor-pointer">◀ ซ้าย</button>
-                    <button id="s5-r" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] min-w-0 rounded-lg border border-zinc-700 bg-[#10141A] px-2 font-mono text-xs select-none sm:min-w-[68px] sm:px-3 sm:text-sm cursor-pointer">ขวา ▶</button>
-                    <button id="s5-fire" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[48px] min-w-0 rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-2 font-mono text-xs font-semibold text-emerald-300 select-none sm:px-4 sm:text-sm cursor-pointer">ยิง (Space)</button>
-                    <button id="s5-auto" type="button" class="min-h-[48px] min-w-0 rounded-lg border border-zinc-700 bg-[#10141A] px-2 font-mono text-xs font-medium text-zinc-300 select-none sm:px-3 cursor-pointer">Auto-Fire: ปิด</button>
-                  </div>
-                  <button id="s5-tone" type="button" class="min-h-[42px] rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 text-xs font-mono text-orange-300 cursor-pointer">ฟังคลื่นเวฟนี้ซ้ำ</button>
-                </div>
-                <div class="rounded-lg border border-zinc-800/80 bg-[#080A0D] p-3">
-                  <div class="mb-2 text-center font-mono text-[11px] text-zinc-400">ตารางเทียบปุ่มโทรศัพท์ (ตัดจุดตัดระหว่าง <span class="text-emerald-300">ROW</span> กับ <span class="text-orange-300">COL</span>)</div>
-                  <div class="mx-auto grid max-w-xs grid-cols-4 gap-1 text-center font-mono text-xs">
-                    <div class="p-1"></div>
-                    <div class="rounded bg-[#10141A] p-1 text-orange-300">COL #1</div>
-                    <div class="rounded bg-[#10141A] p-1 text-orange-300">COL #2</div>
-                    <div class="rounded bg-[#10141A] p-1 text-orange-300">COL #3</div>
-                    <div class="rounded bg-[#10141A] p-1 text-emerald-300">ROW #1</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">1</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">2</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">3</div>
-                    <div class="rounded bg-[#10141A] p-1 text-emerald-300">ROW #2</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">4</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">5</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">6</div>
-                    <div class="rounded bg-[#10141A] p-1 text-emerald-300">ROW #3</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">7</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">8</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">9</div>
-                    <div class="rounded bg-[#10141A] p-1 text-emerald-300">ROW #4</div><div class="rounded border border-zinc-800 p-1 text-zinc-600">*</div><div class="rounded border border-zinc-800 p-1 font-semibold text-zinc-100">0</div><div class="rounded border border-zinc-800 p-1 text-zinc-600">#</div>
-                  </div>
-                </div>
-                <form id="f5" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i5" inputmode="numeric" value="\${progress.answers[5]||''}" placeholder="กรอกชุดตัวเลขที่ยิงได้..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e5" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(5, tiers5, extra5)}
-              </div>
-            </section>\`;
-          const cv = document.getElementById('s5-cv'), ctx = cv.getContext('2d');
-          const s = { st:'READY', px:340, hp:3, inv:0, w:0, fcd:0, emp:1.2, cap:[], dir:0, ptrX:null, held:false, autoFire:false, keys:{}, targets:[], bullets:[], emps:[] };
-          function findDigit(pair) { const m = Object.entries(DTMF).find(([,p]) => p[0]===pair[0]&&p[1]===pair[1]); return m?m[0]:'1'; }
-          function updateBand() {
-            if (s.w >= CONFIG.stage5DtmfTones.length) return;
-            const pair = CONFIG.stage5DtmfTones[s.w], tier = diffTiers[5] || 0;
-            document.getElementById('s5-band').textContent = 'ROW #' + (LOW.indexOf(pair[0])+1) + (tier>=2?' ('+pair[0]+'Hz)':'') + ' | COL #' + (HIGH.indexOf(pair[1])+1) + (tier>=2?' ('+pair[1]+'Hz)':'');
-          }
-          function spawnW(idx) {
-            const pair = CONFIG.stage5DtmfTones[idx], td = findDigit(pair);
-            const pool = '0123456789'.split('').filter(d=>d!==td).sort(()=>Math.random()-0.5).slice(0,4);
-            const ch = [td, ...pool].sort(()=>Math.random()-0.5);
-            s.targets = ch.map((d,i)=>({ x:76+i*132, y:66+(i%2)*28, vx:(i%2===0?1:-1)*(40+idx*4.5), vy:12+idx*1.2, d, ok:d===td }));
-            s.bullets=[]; s.emps=[];
-            updateBand();
-            playDtmf([pair]);
-          }
-          document.getElementById('s5-tone').onclick = () => { if (s.w < CONFIG.stage5DtmfTones.length) playDtmf([CONFIG.stage5DtmfTones[s.w]]); };
-          const s5Auto = document.getElementById('s5-auto');
-          s5Auto.onclick = () => {
-            s.autoFire = !s.autoFire;
-            s5Auto.textContent = s.autoFire ? 'Auto-Fire: เปิด' : 'Auto-Fire: ปิด';
-            s5Auto.className = s.autoFire
-              ? 'min-h-[48px] min-w-0 rounded-lg border border-orange-400 bg-orange-500/20 px-2 font-mono text-xs font-medium text-orange-300 select-none sm:px-3 cursor-pointer'
-              : 'min-h-[48px] min-w-0 rounded-lg border border-zinc-700 bg-[#10141A] px-2 font-mono text-xs font-medium text-zinc-300 select-none sm:px-3 cursor-pointer';
-          };
-          document.getElementById('s5-start').onclick = () => {
-            const tier = diffTiers[5] || 0;
-            s.st='PLAYING'; s.px=340; s.hp=tier>=1?5:3; s.inv=0.7; s.w=0; s.cap=[];
-            spawnW(0); document.getElementById('s5-ov').classList.add('hidden');
-          };
-          const s5L = document.getElementById('s5-l'), s5R = document.getElementById('s5-r'), s5F = document.getElementById('s5-fire');
-          s5L.onpointerdown = (e) => { s5L.setPointerCapture(e.pointerId); s.dir = -1; }; s5L.onpointerup = s5L.onpointercancel = s5L.onpointerleave = () => s.dir = 0;
-          s5R.onpointerdown = (e) => { s5R.setPointerCapture(e.pointerId); s.dir = 1; }; s5R.onpointerup = s5R.onpointercancel = s5R.onpointerleave = () => s.dir = 0;
-          s5F.onpointerdown = (e) => { s5F.setPointerCapture(e.pointerId); s.held = true; }; s5F.onpointerup = s5F.onpointercancel = s5F.onpointerleave = () => s.held = false;
-          cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); const r=cv.getBoundingClientRect(); s.ptrX=((e.clientX-r.left)/r.width)*680; s.held=true; };
-          cv.onpointermove = (e) => { if(e.buttons>0||e.pressure>0){ const r=cv.getBoundingClientRect(); s.ptrX=((e.clientX-r.left)/r.width)*680; } };
-          cv.onpointerup = cv.onpointercancel = () => { s.ptrX=null; s.held=false; };
-          const kd = (e) => { if(['ArrowLeft','ArrowRight','Space'].includes(e.code)&&s.st==='PLAYING') e.preventDefault(); s.keys[e.code]=true; };
-          const ku = (e) => { s.keys[e.code]=false; };
-          window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-          let last = performance.now(), raf = 0;
-          function loop(now) {
-            const dt = Math.min(0.035, (now - last) / 1000); last = now;
-            const tier = diffTiers[5] || 0;
-            if (s.st === 'PLAYING') {
-              if(s.inv>0) s.inv-=dt; if(s.fcd>0) s.fcd-=dt;
-              let vx = s.dir + (s.keys.KeyD||s.keys.ArrowRight?1:0) - (s.keys.KeyA||s.keys.ArrowLeft?1:0);
-              if (s.ptrX !== null && Math.abs(s.ptrX - s.px) > 6) vx = Math.max(-1, Math.min(1, (s.ptrX - s.px)/42));
-              s.px = Math.max(32, Math.min(648, s.px + vx * 310 * dt));
-              if ((s.keys.Space || s.held || s.autoFire) && s.fcd <= 0) { s.bullets.push({ x:s.px, y:334 }); s.fcd = 0.24; }
-              for (let i=s.bullets.length-1; i>=0; i--) { s.bullets[i].y -= 520*dt; if (s.bullets[i].y < -15) s.bullets.splice(i,1); }
-              const spM = tier >= 1 ? 0.65 : 1.0;
-              s.targets.forEach(t => { t.x += t.vx*spM*dt; t.y += t.vy*spM*dt; if(t.x<36||t.x>644) t.vx*=-1; if(t.y>315) t.y=60; });
-              if (tier < 2) {
-                s.emp -= dt; if (s.emp <= 0 && s.targets.length) { const sh=s.targets[Math.floor(Math.random()*s.targets.length)]; s.emps.push({x:sh.x,y:sh.y+18}); s.emp=0.95; }
-              } else s.emps = [];
-              for (let i=s.emps.length-1; i>=0; i--) {
-                s.emps[i].y += 190*dt;
-                if (tier<3 && s.inv<=0 && Math.hypot(s.emps[i].x-s.px, s.emps[i].y-350)<22) {
-                  s.emps.splice(i,1); s.hp--; s.inv=1.0;
-                  if (s.hp<=0) { s.st='LOST'; document.getElementById('s5-msg').textContent='พลังเกราะป้อมปืนหมดแล้ว'; document.getElementById('s5-start').textContent='เริ่มใหม่'; document.getElementById('s5-ov').classList.remove('hidden'); }
-                } else if (s.emps[i].y > 390) s.emps.splice(i,1);
-              }
-              for (let bi=s.bullets.length-1; bi>=0; bi--) {
-                const b=s.bullets[bi]; let hit=false;
-                for (const t of s.targets) {
-                  if (Math.hypot(b.x-t.x, b.y-t.y)<=30) {
-                    s.bullets.splice(bi,1); hit=true;
-                    if (t.ok) {
-                      s.cap.push(t.d);
-                      if (s.w + 1 >= CONFIG.stage5DtmfTones.length) {
-                        s.st='WON';
-                        document.getElementById('s5-msg').innerHTML = 'ยิงจับสัญญาณครบทั้ง ' + CONFIG.stage5DtmfTones.length + ' หลักแล้ว! <div class="mt-2 flex flex-wrap justify-center gap-1.5 font-mono text-xs text-emerald-300">' + s.cap.map((d,i)=>'<span class="rounded border border-emerald-500/40 bg-[#080A0D] px-2 py-0.5">#'+(i+1)+': '+d+'</span>').join('') + '</div><div class="mt-1 text-xs font-normal text-zinc-300">นำตัวเลขที่ได้เรียงต่อกันแล้วกรอกลงในช่องคำตอบ</div>';
-                        document.getElementById('s5-start').textContent = 'เล่นอีกรอบ';
-                        document.getElementById('s5-ov').classList.remove('hidden');
-                      } else { s.w++; spawnW(s.w); }
-                    } else if (tier<3 && s.inv<=0) {
-                      s.hp--; s.inv=0.85;
-                      if(s.hp<=0){ s.st='LOST'; document.getElementById('s5-msg').textContent='ยิงผิดตัวเลข!'; document.getElementById('s5-start').textContent='เริ่มใหม่'; document.getElementById('s5-ov').classList.remove('hidden'); }
-                    }
-                    break;
-                  }
-                }
-                if (hit) break;
-              }
-              document.getElementById('s5-hud').textContent = 'เกราะ: ' + (tier>=3?'อมตะ':s.hp+'/'+(tier>=1?5:3)) + ' · เวฟ: ' + (s.w+1) + '/' + CONFIG.stage5DtmfTones.length;
-              document.getElementById('s5-cap').textContent = 'รหัส: ' + (s.cap.join('') || '-');
-            }
-            ctx.fillStyle='#070A0F'; ctx.fillRect(0,0,680,380);
-            s.emps.forEach(e=>{ ctx.beginPath(); ctx.arc(e.x,e.y,6,0,6.28); ctx.fillStyle='#EF4444'; ctx.fill(); });
-            s.targets.forEach(t=>{ const hl=tier>=3&&t.ok; ctx.beginPath(); ctx.arc(t.x,t.y,25,0,6.28); ctx.fillStyle=hl?'rgba(250,204,21,0.25)':'#10141A'; ctx.fill(); ctx.strokeStyle=hl?'#FACC15':'#38BDF8'; ctx.lineWidth=2; ctx.stroke(); ctx.fillStyle='#F4F4F5'; ctx.font='700 19px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(t.d,t.x,t.y); });
-            ctx.fillStyle='#22C55E'; s.bullets.forEach(b=>ctx.fillRect(b.x-2,b.y-8,4,14));
-            if(s.st!=='READY'){ ctx.fillStyle=tier>=3?'#FACC15':'#22C55E'; ctx.fillRect(s.px-16,342,32,16); }
-            raf = requestAnimationFrame(loop);
-          }
-          raf = requestAnimationFrame(loop);
-          activeCleanup = () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-          bindDifficultyGate(5, tiers5, extra5, () => { updateBand(); });
-          bindForm(5, CONFIG.stage5Hash, 6, 'รหัสตัวเลขยังไม่ถูก! ตรวจสอบเลขตามลำดับคลื่นอีกครั้ง');
-        } else if (currentView === 6) {
-          const BIT_W = [128, 64, 32, 16, 8, 4, 2, 1];
-          const tiers6 = [
-            { title: 'ขั้นที่ 1 · ชะลอเลเซอร์ + แถบน้ำหนักบิต', desc: 'ลดความเร็วเลเซอร์ 3D ลง 40% + แสดงค่า 128..1 บนแถบหลอดไฟ', hint: 'ตัวอักษรใหญ่ A=65, B=66... ส่วนตัวเลข 0=48, 1=49... (บวกเลขตรงหลอดที่สว่าง)' },
-            { title: 'ขั้นที่ 2 · เกราะ 5 + ลดตัวเลือก', desc: 'เพิ่มเกราะเป็น 5 และลดกล่องหลอกเหลือแค่ 1 กล่อง', hint: 'กด PHASE BOOST เพื่อพุ่งผ่านลำแสงเลเซอร์สีแดงได้โดยไม่เสียพลัง' },
-            { title: 'ขั้นที่ 3 · ปิดเลเซอร์ + แสดงเลข ASCII', desc: 'ปิดเลเซอร์แดงทั้งหมด + บอกเลขฐาน 10 และไฮไลต์กล่องสีทอง', hint: 'ขับยานชนกล่องสีทองให้ครบทุกไบต์แล้วนำตัวอักษรมาเรียงต่อกัน' }
-          ];
-          const extra6 = '<div class="grid gap-1.5 font-mono text-xs sm:grid-cols-2">' + CONFIG.stage6BinaryRows.map((b,i)=>'<div class="flex justify-between px-2 py-0.5"><span class="text-zinc-500">ไบต์ #'+(i+1)+':</span><span class="text-emerald-400">'+b+' ('+parseInt(b,2)+')</span></div>').join('') + '</div>';
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 6 จาก 8</span> · เกม 3 มิติ (Matrix Hover-Rover 3D)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">ยานไบนารี 3 มิติ (Matrix Hover-Rover 3D)</h1><p class="text-sm text-zinc-300">อ่านไฟ 8-Bit บนกำแพงโฮโลแกรม 3 มิติหลังสนาม แปลงเป็นเลข ASCII แล้วขับยาน Hover-Rover พุ่งชนกล่องตัวอักษรที่ถูกต้องให้ครบ \${CONFIG.stage6BinaryRows.length} ไบต์</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2 text-xs font-mono sm:px-4"><span id="m6-hud">เกราะ: 3/3 · ไบต์: 1/\${CONFIG.stage6BinaryRows.length}</span><span id="m6-cap" class="text-emerald-400">รหัส: -</span></div>
-                <div id="m6-leds" class="grid grid-cols-8 gap-1 rounded-lg border border-zinc-800 bg-[#080A0D] p-2.5 text-center font-mono text-[11px]"></div>
-                <div class="relative h-[260px] w-full overflow-hidden rounded-lg border border-zinc-800 bg-[#070A0F] sm:h-[380px]">
-                  <div id="m6-mount" class="h-full w-full"></div>
-                  <div id="m6-ov" class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#070A0F]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="m6-msg" class="text-base font-bold text-white sm:text-lg">พร้อมขับยาน Hover-Rover ในสนาม 3D หรือยัง?</h2><button id="m6-start" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เริ่มภารกิจ 3D</button></div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3">
-                  <div id="m6-joy" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-[#10141A] select-none"><div id="m6-jk" class="h-9 w-9 rounded-full bg-emerald-500/80"></div></div>
-                  <button id="m6-dash" type="button" class="min-h-[52px] rounded-xl border border-emerald-400 bg-emerald-500/20 px-3.5 text-xs font-semibold text-emerald-300 sm:px-4 sm:text-sm cursor-pointer">PHASE BOOST (Space)</button>
-                </div>
-                <form id="f6" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i6" value="\${progress.answers[6]||''}" placeholder="กรอกคำภาษาอังกฤษตัวพิมพ์ใหญ่..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e6" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(6, tiers6, extra6)}
-              </div>
-            </section>\`;
-          let curWave6 = 0;
-          function renderLeds6(wIdx) {
-            const el = document.getElementById('m6-leds');
-            if (!el) return;
-            const bits = CONFIG.stage6BinaryRows[wIdx] || '01000001';
-            const tier = diffTiers[6] || 0;
-            el.innerHTML = BIT_W.map((w, i) => {
-              const on = bits[i] === '1';
-              const bulb = on ? 'border-emerald-300 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]' : 'border-zinc-700 bg-zinc-900';
-              const sub = tier >= 1
-                ? '<div class="text-[10px] text-zinc-500">' + w + '</div><div class="' + (on ? 'text-emerald-400 font-bold' : 'text-zinc-600') + '">' + bits[i] + '</div>'
-                : '<div class="text-[10px] text-zinc-500">B' + (7 - i) + '</div>';
-              return '<div class="flex flex-col items-center gap-1"><span class="h-3.5 w-3.5 rounded-full border ' + bulb + '"></span>' + sub + '</div>';
-            }).join('');
-          }
-          renderLeds6(0);
-          let m6Api = null;
-          if (window.__MOUNT_MATRIX_3D__) {
-            activeCleanup = window.__MOUNT_MATRIX_3D__(document.getElementById('m6-mount'), {
-              binaryRows: CONFIG.stage6BinaryRows,
-              getTier: () => diffTiers[6] || 0,
-              bindApi: (api) => { m6Api = api; },
-              onHud: (hp, maxHp, w, cap, st) => {
-                curWave6 = w;
-                renderLeds6(w);
-                const tier = diffTiers[6] || 0;
-                const decTag = tier >= 3 ? ' · ASCII=' + parseInt(CONFIG.stage6BinaryRows[w] || '01000001', 2) : '';
-                document.getElementById('m6-hud').textContent = 'เกราะ: ' + (tier>=3?'อมตะ':hp+'/'+maxHp) + ' · ไบต์: ' + (w+1) + '/' + CONFIG.stage6BinaryRows.length + decTag;
-                document.getElementById('m6-cap').textContent = 'รหัส: ' + (cap || '-');
-                if (st === 'LOST') { document.getElementById('m6-msg').textContent = 'ยานเสียหายหนักกลางสนาม!'; document.getElementById('m6-start').textContent = 'เริ่มภารกิจใหม่'; document.getElementById('m6-ov').classList.remove('hidden'); }
-                if (st === 'WON') {
-                  const chips = Array.from(cap).map((c,i)=>'<span class="rounded border border-emerald-500/40 bg-[#080A0D] px-2 py-0.5">#'+(i+1)+': '+c+'</span>').join('');
-                  document.getElementById('m6-msg').innerHTML = 'รวบรวมรหัส ASCII ครบแล้ว! <div class="mt-2 flex flex-wrap justify-center gap-1.5 font-mono text-xs text-emerald-300">' + chips + '</div><div class="mt-1 text-xs font-normal text-zinc-300">นำตัวอักษรเรียงต่อกันแล้วพิมพ์ลงในช่องคำตอบ</div>';
-                  document.getElementById('m6-start').textContent = 'เล่นอีกรอบ';
-                  document.getElementById('m6-ov').classList.remove('hidden');
+
+            for (let i = pShots.length - 1; i >= 0; i--) {
+              const s = pShots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
+              let hitSomething = false;
+              if (id === 7) {
+                for (let oi = healOrbs.length - 1; oi >= 0; oi--) {
+                  if (Math.hypot(s.x - healOrbs[oi].x, s.y - healOrbs[oi].y) < 22) { spawnSparks(healOrbs[oi].x, healOrbs[oi].y, '#22C55E', 10); healOrbs.splice(oi, 1); hitSomething = true; tutApi.mark(1); break; }
                 }
               }
-            });
-          }
-          document.getElementById('m6-start').onclick = () => { document.getElementById('m6-ov').classList.add('hidden'); m6Api?.start(); };
-          document.getElementById('m6-dash').onclick = () => m6Api?.dash();
-          bindJoy('m6-joy', 'm6-jk', (x, y) => m6Api?.setJoy(x, y));
-          bindDifficultyGate(6, tiers6, extra6, () => { renderLeds6(curWave6); });
-          bindForm(6, CONFIG.stage6Hash, 7, 'ยังไม่ถูก! ลองเช็กบิตซ้ายไปขวา (128 → 1) ทีละไบต์อีกรอบนะ');
-        } else if (currentView === 7) {
-          const cipher7 = CONFIG.stage7Cipher || CONFIG.stage7OskCipher || '';
-          const tiers7 = [
-            { title: 'ขั้นที่ 1 · ชะลอบิน + ขยายช่องเสา', desc: 'ความเร็วบินช้าลง 30% และช่องว่างระหว่างเสากว้างขึ้น', hint: 'จำนวนเฉพาะ 5 ตัวแรกคือ 2, 3, 5, 7, 11 — ตัวที่ 6 คือจำนวนเฉพาะถัดจาก 11' },
-            { title: 'ขั้นที่ 2 · เกราะ 6 + เฉลยค่า Shift K', desc: 'เพิ่มเกราะเป็น 6 และแสดงค่า Shift K = 13 บนหน้าจอ', hint: 'เนื่องจากภาษาอังกฤษมี 26 ตัวอักษร การเลื่อน 13 ตำแหน่งจะสลับคู่กันไป-กลับพอดี' },
-            { title: 'ขั้นที่ 3 · ประตูสีทอง + กันชนขอบจอ', desc: 'ไฮไลต์ประตูตัวอักษรที่ถูกเป็นสีทอง + ชนเสาไม่เสียพลัง', hint: 'บินเข้าประตูสีทองให้ครบทุกช่อง แล้วนำตัวอักษรมาเรียงต่อกัน' }
-          ];
-          const extra7 = '<div class="grid grid-cols-4 gap-1.5 font-mono text-xs sm:grid-cols-7">' + 'ABCDEFGHIJKLM'.split('').map(c=>'<div class="flex justify-center gap-1 rounded border border-zinc-800 py-1 text-zinc-300"><span class="text-emerald-300">'+c+'</span><span class="text-zinc-600">↔</span><span class="text-sky-400">'+String.fromCharCode(c.charCodeAt(0)+13)+'</span></div>').join('') + '</div>';
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-emerald-400">ด่านที่ 7 จาก 8</span> · เกมบินฝ่าเสา 2D (Prime Shift Flight)</div><h1 class="text-2xl font-bold text-white sm:text-3xl">บินฝ่าประตูถอดรหัส 2 มิติ (Cipher Flight 2D)</h1><p class="text-sm text-zinc-300">คำนวณค่า <span class="font-mono text-white">Shift K</span> จากโจทย์คณิตศาสตร์ด้านล่าง แล้วบังคับเครื่องบินหลบเสาเพื่อเข้าประตูตัวอักษรที่ถอดรหัส <span class="font-mono text-emerald-300">\${cipher7}</span> ได้ถูกต้องทีละตัว</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="grid gap-3 sm:grid-cols-2">
-                  <div class="rounded-lg border border-zinc-800 bg-[#080A0D] px-4 py-3 text-xs"><div class="font-mono text-orange-400">โจทย์หาค่าเลื่อนตำแหน่ง (Shift K)</div><p id="d7-rule" class="mt-1 text-zinc-300 leading-relaxed">\${(diffTiers[7]||0)>=2?'ลำดับจำนวนเฉพาะ: 2, 3, 5, 7, 11, 13 → Shift K = 13 (เลื่อนตัวอักษร 13 ตำแหน่ง)':'หาจำนวนเฉพาะตัวที่ 6 (2, 3, 5, 7, 11, K) แล้วใช้ค่า K เป็นระยะเลื่อนตัวอักษร'}</p></div>
-                  <div class="flex flex-col justify-between rounded-lg border border-zinc-800 bg-[#080A0D] px-4 py-3 text-xs font-mono"><div class="flex justify-between text-sky-400"><span>ชุดเข้ารหัส: \${cipher7}</span><span id="d7-cur" class="text-emerald-400">ตัวที่ 1/\${cipher7.length}: \${cipher7[0]||''}</span></div><div id="d7-cap" class="mt-1 text-emerald-300">ได้แล้ว: -</div></div>
-                </div>
-                <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2 text-xs font-mono sm:px-4"><span id="d7-hud">เกราะ: 3/3</span><span class="text-sky-300">แตะค้าง / Space เพื่อบินขึ้น · ปล่อยเพื่อร่อนลง</span></div>
-                <div class="relative flex min-h-[215px] items-center justify-center overflow-hidden rounded-lg border border-zinc-800 bg-[#070A0F] sm:min-h-0">
-                  <canvas id="d7-cv" width="680" height="320" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="block h-auto w-full aspect-[680/320] select-none"></canvas>
-                  <div id="d7-ov" class="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#070A0F]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="d7-msg" class="text-base font-bold text-white sm:text-lg">พร้อมบินถอดรหัสทั้ง \${cipher7.length} ประตูหรือยัง?</h2><button id="d7-start" type="button" class="min-h-[44px] rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เริ่มบิน 2D</button></div>
-                </div>
-                <div class="flex justify-center"><button id="d7-thr" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[54px] w-full max-w-sm rounded-xl border border-emerald-500/50 bg-emerald-500/20 px-4 font-mono text-xs font-semibold text-emerald-200 select-none sm:px-6 sm:text-sm cursor-pointer">กดค้างเพื่อบินขึ้น · JETPACK THRUST (Space / W)</button></div>
-                <form id="f7" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i7" value="\${progress.answers[7]||''}" placeholder="กรอกคำตอบหลังบินผ่านประตู..." class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ตรวจคำตอบ</button></div><p id="e7" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(7, tiers7, extra7)}
-              </div>
-            </section>\`;
-          const cv = document.getElementById('d7-cv'), ctx = cv.getContext('2d');
-          const s = { st:'READY', py:160, vy:0, hp:3, inv:0, thr:false, sec:0, cap:[], pillars:[], gate:null };
-          function dec13(c) { const k = c.charCodeAt(0); return (k < 65 || k > 90) ? c : String.fromCharCode(((k-65+13)%26)+65); }
-          function buildS(idx) {
-            const tier = diffTiers[7] || 0, gapH = tier >= 1 ? 142 : 116;
-            s.pillars = [{ x:750, gy:96+Math.random()*124, gh:gapH, p:false }, { x:990, gy:96+Math.random()*124, gh:gapH, p:false }];
-            const td = dec13(cipher7[idx] || 'A');
-            const decoys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(c=>c!==td);
-            const dc = decoys[Math.floor(Math.random()*decoys.length)], topOk = Math.random()>0.5;
-            s.gate = { x:1235, top:topOk?td:dc, bot:topOk?dc:td, topOk, res:false };
-            document.getElementById('d7-cur').textContent = 'ตัวที่ ' + (idx+1) + '/' + cipher7.length + ': ' + (cipher7[idx]||'');
-          }
-          document.getElementById('d7-start').onclick = () => {
-            const tier = diffTiers[7] || 0;
-            s.st='PLAYING'; s.py=160; s.vy=0; s.hp=tier>=2?6:3; s.inv=0.8; s.sec=0; s.cap=[];
-            buildS(0); document.getElementById('d7-ov').classList.add('hidden');
-          };
-          const d7Thr = document.getElementById('d7-thr');
-          cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); s.thr = true; };
-          d7Thr.onpointerdown = (e) => { d7Thr.setPointerCapture(e.pointerId); s.thr = true; };
-          cv.onpointerup = cv.onpointercancel = cv.onpointerleave = d7Thr.onpointerup = d7Thr.onpointercancel = d7Thr.onpointerleave = () => s.thr = false;
-          const kd = (e) => { if(['Space','KeyW','ArrowUp'].includes(e.code)&&s.st==='PLAYING'){ e.preventDefault(); s.thr=true; } };
-          const ku = (e) => { if(['Space','KeyW','ArrowUp'].includes(e.code)) s.thr=false; };
-          window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-          let last = performance.now(), raf = 0;
-          function loop(now) {
-            const dt = Math.min(0.035, (now - last) / 1000); last = now;
-            const tier = diffTiers[7] || 0;
-            if (s.st === 'PLAYING') {
-              if(s.inv>0) s.inv-=dt;
-              s.vy = Math.max(-230, Math.min(240, s.vy + (s.thr ? -1080 : 520) * dt));
-              s.py += s.vy * dt;
-              if (s.py < 18 || s.py > 302) {
-                s.py = Math.max(18, Math.min(302, s.py)); s.vy = 0;
-                if (tier<3 && s.inv<=0) { s.hp--; s.inv=0.9; if(s.hp<=0){ s.st='LOST'; document.getElementById('d7-msg').textContent='พลังเกราะเครื่องบินหมดแล้ว'; document.getElementById('d7-start').textContent='เริ่มบินใหม่'; document.getElementById('d7-ov').classList.remove('hidden'); } }
-              }
-              const spd = (tier >= 1 ? 145 : 205) + s.sec * 5;
-              s.pillars.forEach(p => {
-                p.x -= spd * dt;
-                if(!p.p && tier<3 && s.inv<=0 && Math.abs(115-p.x)<23 && (s.py-11 < p.gy-p.gh/2 || s.py+11 > p.gy+p.gh/2)) {
-                  p.p = true; s.hp--; s.inv = 0.95;
-                  if(s.hp<=0){ s.st='LOST'; document.getElementById('d7-msg').textContent='พลังเกราะเครื่องบินหมดแล้ว'; document.getElementById('d7-start').textContent='เริ่มบินใหม่'; document.getElementById('d7-ov').classList.remove('hidden'); }
-                }
-              });
-              if (s.gate && s.st === 'PLAYING') {
-                s.gate.x -= spd * dt;
-                if (!s.gate.res && Math.abs(s.gate.x - 115) < 22) {
-                  s.gate.res = true;
-                  const top = s.py < 160;
-                  if (top === s.gate.topOk) {
-                    s.cap.push(top ? s.gate.top : s.gate.bot);
-                    if (s.sec + 1 >= cipher7.length) {
-                      s.st='WON';
-                      const chips = s.cap.map((c,i)=>'<span class="rounded border border-emerald-500/40 bg-[#080A0D] px-2 py-0.5">#'+(i+1)+': '+c+'</span>').join('');
-                      document.getElementById('d7-msg').innerHTML = 'บินผ่านครบทั้ง ' + cipher7.length + ' ประตูแล้ว! <div class="mt-2 flex flex-wrap justify-center gap-1.5 font-mono text-xs text-emerald-300">' + chips + '</div><div class="mt-1 text-xs font-normal text-zinc-300">นำตัวอักษรเรียงต่อกันแล้วกรอกลงในช่องคำตอบ</div>';
-                      document.getElementById('d7-start').textContent = 'บินอีกรอบ';
-                      document.getElementById('d7-ov').classList.remove('hidden');
-                    } else { s.sec++; buildS(s.sec); }
-                  } else {
-                    if (tier<3) { s.hp--; s.inv=0.9; }
-                    if (s.hp<=0){ s.st='LOST'; document.getElementById('d7-msg').textContent='เข้าประตูผิดช่อง!'; document.getElementById('d7-start').textContent='เริ่มบินใหม่'; document.getElementById('d7-ov').classList.remove('hidden'); }
-                    else buildS(s.sec);
-                  }
-                }
-              }
-              document.getElementById('d7-hud').textContent = 'เกราะ: ' + (tier>=3?'อมตะขอบจอ':s.hp+'/'+(tier>=2?6:3));
-              document.getElementById('d7-cap').textContent = 'ได้แล้ว: ' + (s.cap.join('') || '-');
+              if (hitSomething) { pShots.splice(i, 1); continue; }
+              if (Math.hypot(s.x - bx, s.y - by) < 32) {
+                bossHp -= s.dmg || 3; spawnSparks(bx, by, '#38BDF8', 5);
+                if (id === 5 && slowT > 0) tutApi.mark(1);
+                if (id === 7) tutApi.mark(2);
+                if (s.dmg >= 5) addPop(bx, by - 25, '-' + s.dmg, '#38BDF8');
+                pShots.splice(i, 1);
+              } else if (s.x < 0 || s.x > W || s.y < 0 || s.y > H) pShots.splice(i, 1);
             }
-            ctx.fillStyle='#070B10'; ctx.fillRect(0,0,680,320);
-            ctx.strokeStyle='rgba(56,189,248,0.25)'; ctx.setLineDash([8,8]); ctx.beginPath(); ctx.moveTo(0,160); ctx.lineTo(680,160); ctx.stroke(); ctx.setLineDash([]);
-            s.pillars.forEach(p=>{ ctx.fillStyle='#0F766E'; ctx.fillRect(p.x-16,0,32,Math.max(0,p.gy-p.gh/2)); ctx.fillStyle='#0369A1'; ctx.fillRect(p.x-16,p.gy+p.gh/2,32,320); });
-            if (s.gate) {
-              const tH = tier>=3&&s.gate.topOk, bH = tier>=3&&!s.gate.topOk;
-              ctx.fillStyle=tH?'rgba(250,204,21,0.24)':'rgba(34,197,94,0.18)'; ctx.fillRect(s.gate.x-28,16,56,134);
-              ctx.strokeStyle=tH?'#FACC15':'#22C55E'; ctx.lineWidth=2; ctx.strokeRect(s.gate.x-28,16,56,134);
-              ctx.fillStyle=bH?'rgba(250,204,21,0.24)':'rgba(56,189,248,0.18)'; ctx.fillRect(s.gate.x-28,170,56,134);
-              ctx.strokeStyle=bH?'#FACC15':'#38BDF8'; ctx.lineWidth=2; ctx.strokeRect(s.gate.x-28,170,56,134);
-              ctx.font='700 10px monospace'; ctx.textAlign='center'; ctx.fillStyle='#86EFAC'; ctx.fillText('TOP', s.gate.x, 30); ctx.fillStyle='#7DD3FC'; ctx.fillText('BOT', s.gate.x, 292);
-              ctx.font='700 28px monospace'; ctx.textBaseline='middle';
-              ctx.fillStyle=tH?'#FEF08A':'#ECFDF5'; ctx.fillText(s.gate.top, s.gate.x, 86);
-              ctx.fillStyle=bH?'#FEF08A':'#E0F2FE'; ctx.fillText(s.gate.bot, s.gate.x, 234);
+            const bEffDt = dt * (slowT > 0 ? 0.35 : 1);
+            for (let i = bullets.length - 1; i >= 0; i--) {
+              const b = bullets[i]; b.x += b.vx * bEffDt; b.y += b.vy * bEffDt;
+              if (Math.hypot(b.x - px, b.y - py) < 16 && invuln <= 0) { hp = Math.max(0, hp - 15); invuln = 0.4; shake = 0.2; spawnSparks(px, py, '#EF4444', 8); bullets.splice(i, 1); }
+              else if (b.x < -25 || b.x > W + 25 || b.y < -25 || b.y > H + 25) bullets.splice(i, 1);
             }
-            if(s.st!=='READY'){ ctx.fillStyle='#22C55E'; ctx.beginPath(); ctx.moveTo(133,s.py); ctx.lineTo(101,s.py-11); ctx.lineTo(107,s.py); ctx.lineTo(101,s.py+11); ctx.closePath(); ctx.fill(); ctx.fillStyle='#38BDF8'; ctx.beginPath(); ctx.arc(118,s.py,5,0,6.28); ctx.fill(); }
-            raf = requestAnimationFrame(loop);
+            if (bossHp <= 0) {
+              if (tutApi.get()) { bossHp = bossMax; hp = maxHp; addPop(bx, by - 40, 'ฝึกซ้อมครบ! บอสรีเซ็ต', '#38BDF8'); addWave(bx, by, '#38BDF8', 110); }
+              else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg2d').textContent = 'ผ่านด่านที่ ' + id + ' แล้ว!'; triggerWin(); }
+            }
+            if (hp <= 0) {
+              if (tutApi.get()) { hp = maxHp; invuln = 1.0; addPop(px, py - 24, 'RECOVER', '#38BDF8'); }
+              else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg2d').textContent = 'พลังชีวิตหมด ลองใหม่'; }
+            }
           }
-          raf = requestAnimationFrame(loop);
-          activeCleanup = () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
-          bindDifficultyGate(7, tiers7, extra7, (t) => {
-            if (t >= 2) {
-              const r = document.getElementById('d7-rule');
-              if (r) r.textContent = 'ลำดับจำนวนเฉพาะ: 2, 3, 5, 7, 11, 13 → Shift K = 13 (เลื่อนตัวอักษร 13 ตำแหน่ง)';
-            }
-          });
-          bindForm(7, CONFIG.stage7Hash, 8, 'คำตอบยังไม่ถูก ลองคำนวณค่าจำนวนเฉพาะตัวที่ 6 (K) แล้วถอดรหัสแต่ละตัวใหม่อีกครั้ง');
-        } else if (currentView === 8) {
-          const tiers8 = [
-            { title: 'ขั้นที่ 1 · เกราะ 5 + ลดคลื่นกระแทก', desc: 'เพิ่มเกราะเป็น 5 และชะลอคลื่นวงแหวนสีส้มลง 35%', hint: 'เปิด Auto-Fire แล้ววนรอบแกนกลาง เมื่อเห็นวงแหวนสีเหลืองให้เตรียมกดกระโดดข้าม' },
-            { title: 'ขั้นที่ 2 · Auto-Aim + กฎจับคู่เบส', desc: 'เลเซอร์เล็งเข้าแคปซูล DNA อัตโนมัติ + บอกกฎจับคู่เบส Transcription', hint: 'แบ่ง DNA ทีละ 3 เบส (Codon) แล้วจับคู่เบสตรงข้ามเป็นสาย mRNA (5\\x27→3\\x27)' },
-            { title: 'ขั้นที่ 3 · เกราะอมตะ + ตาราง Codon', desc: 'ไม่เสียพลังชีวิตในสนาม 3D + เปิดตารางเทียบกรดอะมิโน', hint: 'นำ mRNA ทีละ 3 ตัวไปเทียบในตารางด้านล่าง แล้วตามด้วยขีด "-" และรหัส 4 หลักนอกจอ' }
-          ];
-          const extra8 = '<div class="space-y-2 text-xs"><div class="font-mono text-emerald-400">ตารางเทียบ Codon (mRNA 5\\x27→3\\x27) → ชื่อย่อกรดอะมิโน 1 ตัวอักษร:</div><div class="grid grid-cols-2 gap-1.5 font-mono sm:grid-cols-4">' + ['AAA = Lys (K)','ACU = Thr (T)','AUU = Ile (I)','GAA = Glu (E)','GGU = Gly (G)','UAU = Tyr (Y)','UUU = Phe (F)'].map(e=>'<div class="rounded border border-zinc-800 px-2 py-1 text-zinc-200">'+e+'</div>').join('') + '</div><div class="text-orange-300">อย่าลืมใส่ขีด "-" คั่นระหว่างคำ 7 ตัวกับเลข 4 หลักจากกล่องของจริง (XXXXXXX-XXXX)</div></div>';
-          const defeatedInit = progress.unlockedStage === 9;
-          root.innerHTML = stepper + \`
-            <section class="space-y-6">
-              <div class="space-y-2"><div class="text-xs font-mono text-zinc-400"><span class="text-orange-400">ด่านที่ 8 จาก 8</span> · เกม 3 มิติ Three.js + ปริศนานอกจอ</div><h1 class="text-2xl font-bold text-white sm:text-3xl">ถอดรหัสแกนเกลียวคู่ 3 มิติ (DNA Bio-Core 3D)</h1><p class="text-sm text-zinc-300">ส่วนที่ 1: บังคับยานยิงทำลายแคปซูลเบส 7 ชุดรอบแกนเกลียวคู่ DNA 3 มิติพร้อมกระโดดข้ามคลื่นสีส้ม จากนั้นส่วนที่ 2: แปลรหัส DNA แล้วรวมกับรหัสลับจากของจริงนอกจอ</p></div>
-              <div class="rounded-xl border border-zinc-800 bg-[#10141A] p-4 sm:p-6 space-y-4">
-                <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-zinc-800 bg-[#080A0D] px-3.5 py-2 text-xs font-mono sm:px-4"><span id="b8-hud">เกราะ: 3/3</span><span id="b8-cnt" class="text-emerald-400">ทำลาย DNA: \${defeatedInit?'7/7':'0/7'}</span><span class="text-sky-300">เห็นวงเหลืองเตือน = เตรียมกระโดดข้ามวงแหวนส้ม</span></div>
-                <div class="relative h-[260px] w-full overflow-hidden rounded-lg border border-zinc-800 bg-[#070A0F] sm:h-[380px]">
-                  <div id="b8-mount" class="h-full w-full"></div>
-                  <div id="b8-ov" class="\${defeatedInit?'hidden ':''}absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto bg-[#070A0F]/88 p-3 text-center sm:gap-3 sm:p-4"><h2 id="b8-msg" class="text-base font-bold text-white sm:text-lg">พร้อมปลดล็อกแกนเกลียวคู่ DNA หรือยัง?</h2><button id="b8-start" type="button" class="min-h-[44px] rounded-lg bg-orange-500 px-6 text-sm font-semibold text-zinc-950 cursor-pointer">เริ่มเกม 3D</button></div>
-                </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-3">
-                  <div id="b8-joy" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-[#10141A] select-none"><div id="b8-jk" class="h-9 w-9 rounded-full border border-sky-400 bg-sky-500/70"></div></div>
-                  <div class="flex flex-1 flex-wrap justify-end gap-2">
-                    <button id="b8-jmp" type="button" class="min-h-[52px] rounded-xl border border-orange-500/50 bg-orange-500/15 px-3.5 text-xs font-semibold text-orange-300 sm:px-4 sm:text-sm cursor-pointer">กระโดด (Shift)</button>
-                    <button id="b8-fire" type="button" oncontextmenu="return false" style="touch-action:none;-webkit-touch-callout:none" class="min-h-[52px] rounded-xl border border-emerald-400 bg-emerald-500/20 px-3.5 text-xs font-semibold text-emerald-300 select-none sm:px-4 sm:text-sm cursor-pointer">ยิงเลเซอร์ (Space)</button>
-                    <button id="b8-auto" type="button" class="min-h-[52px] rounded-xl border border-zinc-700 bg-[#10141A] px-3 text-xs font-mono font-medium text-zinc-300 select-none cursor-pointer">Auto-Fire: ปิด</button>
-                  </div>
-                </div>
-                <div id="b8-phase2" class="\${defeatedInit?'grid gap-4 sm:grid-cols-2':'hidden'}">
-                  <div class="rounded-lg border border-zinc-800 bg-[#080A0D] p-4 space-y-2"><div class="text-xs font-mono text-emerald-400">ส่วนที่ 1 · ถอดรหัส DNA → กรดอะมิโน (ชื่อย่อ 1 ตัวอักษร)</div><div class="rounded bg-[#10141A] p-3 text-center font-mono text-emerald-400">3&apos;- CCA TAA AAA TGA TTT CTT ATA -5&apos;</div><p id="b8-rule" class="\${(diffTiers[8]||0)>=2?'font-mono text-xs text-sky-300':'hidden'}">กฎจับคู่เบส Transcription: A→U, T→A, C→G, G→C (อ่าน mRNA ทิศ 5&apos;→3&apos;)</p></div>
-                  <div class="rounded-lg border border-zinc-800 bg-[#080A0D] p-4 space-y-2"><div class="text-xs font-mono text-orange-400">ส่วนที่ 2 · นอกเกมของจริง (ซอง/กล่องของขวัญ)</div><p class="text-sm text-zinc-300">หยิบกล่องของขวัญหรือซองมาม่าของจริงที่เพื่อนให้ไว้ แล้วนำเลขรหัสลับ 4 หลักมาต่อท้าย (XXXXXXX-XXXX)</p></div>
-                </div>
-                <form id="f8" class="border-t border-zinc-800 pt-5 space-y-3"><div class="flex flex-col gap-3 sm:flex-row"><input id="i8" value="\${progress.answers[8]||''}" placeholder="XXXXXXX-XXXX" class="min-h-[48px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-4 font-mono uppercase text-white" /><button type="submit" class="min-h-[48px] rounded-lg bg-emerald-500 px-6 font-semibold text-zinc-950 cursor-pointer">ถอดรหัสของขวัญ</button></div><p id="e8" class="hidden text-sm text-orange-400"></p></form>
-                \${renderDifficultyHtml(8, tiers8, extra8)}
-              </div>
-            </section>\`;
-          let b8Api = null, autoFire8 = false;
-          if (window.__MOUNT_BOSS_3D__) {
-            activeCleanup = window.__MOUNT_BOSS_3D__(document.getElementById('b8-mount'), {
-              initiallyDefeated: defeatedInit,
-              getTier: () => diffTiers[8] || 0,
-              bindApi: (api) => { b8Api = api; },
-              onHud: (hp, maxHp, dest, st) => {
-                document.getElementById('b8-hud').textContent = 'เกราะ: ' + ((diffTiers[8]||0)>=3?'อมตะ':hp+'/'+maxHp);
-                document.getElementById('b8-cnt').textContent = 'ทำลาย DNA: ' + dest + '/7';
-                if (st === 'LOST') { document.getElementById('b8-msg').textContent = 'พลังเกราะยานหมดแล้ว'; document.getElementById('b8-start').textContent = 'เริ่มใหม่อีกครั้ง'; document.getElementById('b8-ov').classList.remove('hidden'); }
-                if (st === 'DEFEATED') {
-                  document.getElementById('b8-phase2').className = 'grid gap-4 sm:grid-cols-2';
-                }
-              }
-            });
-          }
-          document.getElementById('b8-start').onclick = () => { document.getElementById('b8-ov').classList.add('hidden'); b8Api?.start(); };
-          document.getElementById('b8-jmp').onclick = () => b8Api?.jump();
-          const b8Auto = document.getElementById('b8-auto');
-          b8Auto.onclick = () => {
-            autoFire8 = !autoFire8;
-            b8Api?.setAutoFire(autoFire8);
-            b8Auto.textContent = autoFire8 ? 'Auto-Fire: เปิด' : 'Auto-Fire: ปิด';
-            b8Auto.className = autoFire8
-              ? 'min-h-[52px] rounded-xl border border-sky-400 bg-sky-500/20 px-3 text-xs font-mono font-medium text-sky-300 select-none cursor-pointer'
-              : 'min-h-[52px] rounded-xl border border-zinc-700 bg-[#10141A] px-3 text-xs font-mono font-medium text-zinc-300 select-none cursor-pointer';
-          };
-          const b8Fire = document.getElementById('b8-fire');
-          b8Fire.onpointerdown = (e) => { b8Fire.setPointerCapture(e.pointerId); b8Api?.fire(true); };
-          b8Fire.onpointerup = b8Fire.onpointercancel = b8Fire.onpointerleave = () => b8Api?.fire(false);
-          bindJoy('b8-joy', 'b8-jk', (x, y) => b8Api?.setJoy(x, y));
-          bindDifficultyGate(8, tiers8, extra8, (t) => {
-            if (t >= 2) {
-              const r = document.getElementById('b8-rule');
-              if (r) r.className = 'font-mono text-xs text-sky-300';
-            }
-          });
-          bindForm(8, CONFIG.stage8Hash, 9, 'รหัสยังไม่ถูก ลองตรวจตัวอักษรจาก DNA ทั้ง 7 ตำแหน่งและรหัสจากซอง/กล่องของขวัญ (ต้องมีขีด "-" คั่น)');
-        } else if (currentView === 9) {
-          let payload = null;
-          try {
-            const key = [1,2,3,4,5,6,7,8].map(n => norm(progress.answers[n])).join('');
-            const dec = CryptoJS.AES.decrypt(CONFIG.encryptedVictory, key).toString(CryptoJS.enc.Utf8);
-            if (dec) payload = JSON.parse(dec);
-          } catch (e) {}
-          if (!payload) { root.innerHTML = '<div class="rounded-xl border border-orange-500/40 bg-[#10141A] p-6 text-center"><p class="text-orange-400">ไม่สามารถถอดรหัสของขวัญได้</p></div>'; return; }
-          startFireworks();
-          root.innerHTML = stepper + \`
-            <section class="relative z-10 rounded-xl border border-emerald-500/40 bg-[#10141A] p-6 sm:p-8 space-y-6">
-              <div><div class="text-xs font-mono text-emerald-400">ภารกิจสำเร็จครบ 8 ด่าน · ถอดรหัส AES-256 สำเร็จ</div><h1 class="mt-2 text-2xl font-bold text-white sm:text-4xl">ยินดีด้วย! คุณผ่านครบทั้ง 8 ด่านแล้ว</h1><p class="mt-2 text-sm font-mono text-orange-300">\${payload.senderTag || 'Game Outside Game'}</p></div>
-              <div class="rounded-lg border border-zinc-800 bg-[#080A0D] p-5 text-base leading-relaxed text-zinc-200 whitespace-pre-line">\${payload.victoryMessage}</div>
-              <div class="rounded-xl border border-emerald-500/50 bg-[#080A0D] p-5 space-y-3">
-                <div class="text-xs font-mono text-emerald-400">ของขวัญปีใหม่ของคุณ · STEAM PRODUCT KEY</div>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="rounded-lg border border-zinc-800 bg-[#10141A] px-4 py-3 font-mono text-lg font-bold tracking-widest text-emerald-300">\${payload.steamKey}</div>
-                  <button id="cp-key" type="button" class="min-h-[48px] rounded-lg bg-emerald-500 px-5 text-sm font-semibold text-zinc-950 cursor-pointer">คัดลอก Steam Key</button>
-                </div>
-              </div>
-            </section>\`;
-          document.getElementById('cp-key').onclick = () => {
-            navigator.clipboard.writeText(payload.steamKey);
-            document.getElementById('cp-key').textContent = 'คัดลอกโค้ดแล้ว!';
-          };
+          act.attack = false; act.dash = false; act.switchRole = false; act.skill = false; act.jump = false;
         }
 
-        document.querySelector('[data-active-step]')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-        document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
-          const id = Number(b.getAttribute('data-step'));
-          if (progress.unlockedStage >= id) { cleanupStageRuntime(); currentView = id; render(); }
+        for (let i = sparks.length - 1; i >= 0; i--) { const sp = sparks[i]; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt; if (sp.life <= 0) sparks.splice(i, 1); }
+        for (let i = popups.length - 1; i >= 0; i--) { popups[i].y -= 36 * dt; popups[i].life -= dt; if (popups[i].life <= 0) popups.splice(i, 1); }
+        for (let i = waves.length - 1; i >= 0; i--) { waves[i].r += 240 * dt; if (waves[i].r >= waves[i].maxR) waves.splice(i, 1); }
+
+        ctx.save();
+        if (shake > 0) ctx.translate((Math.random()-0.5)*7, (Math.random()-0.5)*5);
+        drawBackdrop2D(ctx, W, H, id === 1 ? '#F97316' : id === 3 ? '#38BDF8' : id === 7 ? '#22C55E' : '#A855F7', now);
+
+        if (id === 1) {
+          ctx.fillStyle = getSteelPat(ctx) || '#0F172A'; ctx.fillRect(0, 305, W, H - 305);
+          ctx.fillStyle = getHazardPat(ctx) || '#F59E0B'; ctx.fillRect(0, 305, W, 8);
+          ctx.strokeStyle = '#38BDF8'; ctx.beginPath(); ctx.moveTo(0, 305); ctx.lineTo(W, 305); ctx.stroke();
+        }
+        if (id === 8) {
+          ctx.fillStyle = '#7F1D1D'; ctx.fillRect(0, H - 20, W, 20);
+          ctx.fillStyle = getHazardPat(ctx) || '#F59E0B'; ctx.fillRect(0, H - 24, W, 5);
+          if (plasmaT > 3.2) { ctx.strokeStyle = plasmaT > 4.2 ? '#38BDF8' : '#EF4444'; ctx.lineWidth = plasmaT > 4.2 ? 6 : 2; ctx.beginPath(); ctx.moveTo(0, 285); ctx.lineTo(W, 285); ctx.stroke(); ctx.lineWidth = 1; }
+          if (plasmaT >= 3.2 && plasmaT <= 4.2) { const p = (plasmaT - 3.2) / 1.0; drawTelegraphSpark(ctx, 26, 285, 'RED', p, 18); drawTelegraphSpark(ctx, W - 26, 285, 'RED', p, 18); }
+          anchors.forEach((a, i) => { drawGlow(ctx, a.x, a.y, 18, grapple === i ? '#38BDF8' : '#64748B', 0.45); ctx.fillStyle = grapple === i ? '#38BDF8' : '#475569'; ctx.beginPath(); ctx.arc(a.x, a.y, 8, 0, Math.PI * 2); ctx.fill(); });
+          if (grapple >= 0) { ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(anchors[grapple].x, anchors[grapple].y); ctx.stroke(); ctx.lineWidth = 1; }
+          cores.forEach((c) => { if (c.alive) { drawGlow(ctx, c.x, c.y, 24, '#FACC15', 0.55); ctx.fillStyle = '#FACC15'; ctx.beginPath(); ctx.arc(c.x, c.y, 10, 0, Math.PI*2); ctx.fill(); } });
+          saws.forEach((s) => { drawGlow(ctx, s.x, s.y, s.r + 14, '#EF4444', 0.5); ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); });
+        } else {
+          const bYVis = by - (id === 1 ? 26 : 0);
+          drawBoss2D(ctx, bx, bYVis, id, bossWarn, guardStance, stunT, now);
+          if (id === 1 && bossWarn !== 'IDLE') {
+            drawTelegraphSpark(ctx, bx, bYVis - 34, bossWarn === 'AMBER' ? 'AMBER' : 'RED', 1 - warnT / 0.65, 22);
+          }
+          if (id !== 1 && timerB <= 0.36 && playing) {
+            drawTelegraphSpark(ctx, bx, bYVis - 30, 'SHOT', 1 - timerB / 0.36, 18);
+          }
+          if (id === 7 && cageCd <= 0.55 && playing) {
+            drawTelegraphSpark(ctx, bx, bYVis - 36, 'RED', 1 - cageCd / 0.55, 20);
+          }
+          if (shockActive) { ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(bx, 302, shockR, Math.PI, 0); ctx.stroke(); ctx.lineWidth = 1; }
+          if (id === 7) {
+            healOrbs.forEach((o) => {
+              ctx.strokeStyle = 'rgba(34,197,94,0.4)'; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(bx, by); ctx.stroke();
+              drawGlow(ctx, o.x, o.y, 22, '#22C55E', 0.7); ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(o.x, o.y, 10, 0, Math.PI*2); ctx.fill();
+            });
+            ctx.fillStyle = mode === 0 ? '#38BDF8' : '#F97316'; ctx.beginPath(); ctx.arc(p2x, p2y, 11, 0, Math.PI*2); ctx.fill();
+          }
+        }
+
+        if (novaFlash > 0) { drawGlow(ctx, px, py, 195, '#38BDF8', novaFlash * 1.4); }
+        pShots.forEach((s) => { drawGlow(ctx, s.x, s.y, 12, '#38BDF8', 0.65); ctx.fillStyle = '#E0F2FE'; ctx.beginPath(); ctx.arc(s.x, s.y, 4.5, 0, Math.PI * 2); ctx.fill(); });
+        bullets.forEach((b) => { drawGlow(ctx, b.x, b.y, 14, '#FB7185', 0.55); ctx.fillStyle = '#FB7185'; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); });
+
+        const pYVis = py - (id === 1 ? 18 : 0);
+        drawHero2D(ctx, px, pYVis, facing, mode, act.guard, act.dash, slashFlash, now);
+
+        waves.forEach((w) => {
+          ctx.save(); ctx.strokeStyle = w.col; ctx.lineWidth = 3; ctx.globalAlpha = Math.max(0, 1 - w.r / w.maxR);
+          ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
         });
+        sparks.forEach((sp) => { ctx.fillStyle = sp.col; ctx.globalAlpha = Math.max(0, sp.life * 2.5); ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4); ctx.globalAlpha = 1; });
+        popups.forEach((p) => { ctx.fillStyle = p.col; ctx.font = '700 13px "JetBrains Mono",monospace'; ctx.fillText(p.txt, p.x - 16, p.y); });
+        ctx.restore();
+
+        hud.textContent = (tutApi.get() ? '[TUTORIAL] · ' : '') + (id === 8
+          ? 'LIFE: ' + hp + ' · แกนทองเหลือ: ' + cores.filter((c) => c.alive).length + '/8'
+          : 'HP: ' + Math.ceil(hp) + '/' + maxHp + ' · BOSS: ' + Math.max(0, Math.ceil(bossHp)) + '/' + bossMax + (id === 3 ? ' · NOVA: ' + Math.floor(charge) + '/200' : id === 7 ? ' · WEAK: ' + weakMode : ''));
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      return () => { cancelAnimationFrame(raf); stopBgm(); window.removeEventListener('keydown', onKD); window.removeEventListener('keyup', onKU); };
+    }
+
+    function mount3DStage(id, vp, hud, ctrls, getTier, triggerWin, tutApi) {
+      vp.classList.add('v3d');
+      const hint = document.createElement('div');
+      hint.className = 'vp-hint mono';
+      hint.textContent = id === 4 ? 'ลากนิ้วบนจอเพื่อบังคับยาน' : 'ลากนิ้วบนจอหมุนกล้อง · Q/E';
+      vp.appendChild(hint);
+
+      const ov = document.createElement('div');
+      ov.className = 'overlay';
+      ov.innerHTML =
+        '<div style="font-size:18px;font-weight:700" id="ov-msg3d">พร้อมลุยด่าน 3D ที่ ' + id + '</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">' +
+          '<button type="button" class="btn btn-primary" id="btn-go3d">เริ่มเล่น</button>' +
+          '<button type="button" class="btn btn-sky" id="btn-tut3d">เข้าด่าน Tutorial</button>' +
+        '</div>';
+      vp.appendChild(ov);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(vp.clientWidth || 640, vp.clientHeight || 360);
+      vp.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060910);
+      scene.fog = new THREE.FogExp2(0x060910, 0.017);
+      scene.add(new THREE.HemisphereLight(0x94a3b8, 0x0b1220, 1.05));
+      const dl = new THREE.DirectionalLight(0xfff1d6, 1.85); dl.position.set(10, 18, 12); scene.add(dl);
+      const rim = new THREE.DirectionalLight(0x38bdf8, 0.95); rim.position.set(-12, 8, -14); scene.add(rim);
+      const camera = new THREE.PerspectiveCamera(54, (vp.clientWidth || 640) / (vp.clientHeight || 360), 0.1, 110);
+
+      // Procedural WebGL CanvasTextures with clean disposal tracking
+      const createdTextures = [];
+      const mkTex = (w, h, drawFn, repX, repY) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        drawFn(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        if (repX && repY) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(repX, repY); }
+        createdTextures.push(t);
+        return t;
+      };
+      const accentHex = id === 2 ? 0xf97316 : id === 10 ? 0xa855f7 : id === 9 ? 0xf59e0b : 0x38bdf8;
+      const accentCss = id === 2 ? '#F97316' : id === 10 ? '#A855F7' : id === 9 ? '#F59E0B' : '#38BDF8';
+      const armorTex = mkTex(128, 128, (x, w, h) => {
+        x.fillStyle = '#1E293B'; x.fillRect(0, 0, w, h);
+        x.strokeStyle = '#334155'; x.lineWidth = 3; x.strokeRect(4, 4, w - 8, h - 8);
+        x.strokeStyle = accentCss; x.globalAlpha = 0.55; x.beginPath(); x.moveTo(8, 22); x.lineTo(w - 8, 22); x.stroke();
+        x.globalAlpha = 0.25; x.fillStyle = '#94A3B8';
+        [14, w - 14].forEach((rx) => [14, h - 14].forEach((ry) => { x.beginPath(); x.arc(rx, ry, 2.5, 0, Math.PI * 2); x.fill(); }));
+      });
+      const basaltTex = mkTex(128, 128, (x, w, h) => {
+        x.fillStyle = '#111827'; x.fillRect(0, 0, w, h);
+        for (let i = 0; i < 42; i++) {
+          x.fillStyle = i % 2 === 0 ? 'rgba(148,163,184,0.08)' : 'rgba(2,6,23,0.35)';
+          x.fillRect(0, Math.random() * h, w, 3 + Math.random() * 8);
+        }
+      });
+      const hexTex = mkTex(128, 128, (x, w, h) => {
+        x.clearRect(0, 0, w, h);
+        x.strokeStyle = '#38BDF8'; x.lineWidth = 2; x.globalAlpha = 0.72;
+        const r = 16;
+        for (let gy = 0; gy < h + r; gy += r * 1.5) {
+          for (let gx = 0; gx < w + r; gx += r * 1.73) {
+            const ox = gx + (Math.round(gy / (r * 1.5)) % 2 ? r * 0.86 : 0);
+            x.beginPath();
+            for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; const vx = ox + Math.cos(a) * r * 0.85, vy = gy + Math.sin(a) * r * 0.85; if (k === 0) x.moveTo(vx, vy); else x.lineTo(vx, vy); }
+            x.closePath(); x.stroke();
+          }
+        }
+      }, 2, 2);
+      const floorTex = mkTex(256, 256, (x, w, h) => {
+        x.fillStyle = '#0A101D'; x.fillRect(0, 0, w, h);
+        x.strokeStyle = 'rgba(148,163,184,0.16)'; x.lineWidth = 2;
+        for (let i = 0; i <= 4; i++) {
+          x.beginPath(); x.moveTo((i * w) / 4, 0); x.lineTo((i * w) / 4, h); x.stroke();
+          x.beginPath(); x.moveTo(0, (i * h) / 4); x.lineTo(w, (i * h) / 4); x.stroke();
+        }
+        x.strokeStyle = accentCss; x.globalAlpha = 0.2; x.strokeRect(4, 4, w - 8, h - 8);
+      }, 6, 6);
+
+      // Arena floor + cliff/pillar surround
+      const floor = new THREE.Mesh(
+        new THREE.CylinderGeometry(12.2, 12.6, 0.4, 36),
+        new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.65, metalness: 0.35 })
+      );
+      floor.position.y = -0.2; scene.add(floor);
+      const arenaRing = new THREE.Mesh(new THREE.TorusGeometry(12.2, 0.13, 8, 48), new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.95 }));
+      arenaRing.rotation.x = Math.PI / 2; scene.add(arenaRing);
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const h = 4.5 + (i % 3) * 1.9;
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.35, h, 7), new THREE.MeshStandardMaterial({ map: basaltTex, roughness: 0.85, metalness: 0.2 }));
+        m.position.set(Math.cos(a) * 15.2, h * 0.45, Math.sin(a) * 15.2);
+        m.rotation.y = -a; scene.add(m);
       }
 
-      render();
-    })();
+      // Articulated 3D Hero Striker
+      const playerM = new THREE.Group();
+      const pArmorMat = new THREE.MeshStandardMaterial({ map: armorTex, color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.25, metalness: 0.55, roughness: 0.35 });
+      const pBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.8, 0.5), pArmorMat); pBody.position.y = 0.88;
+      const pLegL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 0.26), pArmorMat); pLegL.position.set(-0.2, 0.26, 0);
+      const pLegR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.52, 0.26), pArmorMat); pLegR.position.set(0.2, 0.26, 0);
+      const pPaulL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.44), pArmorMat); pPaulL.position.set(-0.48, 1.15, 0);
+      const pPaulR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.44), pArmorMat); pPaulR.position.set(0.48, 1.15, 0);
+      const pHead = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.42), pArmorMat); pHead.position.y = 1.46;
+      const pVisor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.14), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.4 }));
+      pVisor.position.set(0, 1.47, 0.2);
+      const pBlade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 1.15), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.1 }));
+      pBlade.position.set(0.5, 0.9, 0.45);
+      playerM.add(pBody, pLegL, pLegR, pPaulL, pPaulR, pHead, pVisor, pBlade); scene.add(playerM);
+
+      // Articulated 3D Boss Rig
+      const bossM = new THREE.Group();
+      const bArmorMat = new THREE.MeshStandardMaterial({ map: armorTex, color: 0x64748b, metalness: 0.78, roughness: 0.28 });
+      const bHull = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.9, 8), bArmorMat); bHull.position.y = 1.25;
+      const bPodL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.9), bArmorMat); bPodL.position.set(-1.3, 1.55, 0);
+      const bPodR = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.9), bArmorMat); bPodR.position.set(1.3, 1.55, 0);
+      const bCrown = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.1, 8, 24), new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 1.0 }));
+      bCrown.rotation.x = Math.PI / 2; bCrown.position.y = 2.35;
+      const bCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 0), new THREE.MeshStandardMaterial({ color: id === 2 ? 0x22c55e : accentHex, emissive: id === 2 ? 0x22c55e : accentHex, emissiveIntensity: 1.4 }));
+      bCore.position.set(0, 1.32, id === 2 ? -1.08 : 0.92);
+      const bShield = new THREE.Mesh(new THREE.SphereGeometry(2.35, 24, 16), new THREE.MeshBasicMaterial({ map: hexTex, color: 0x38bdf8, transparent: true, opacity: 0.62, side: THREE.DoubleSide }));
+      bShield.position.y = 1.3; bShield.visible = false;
+      bossM.add(bHull, bPodL, bPodR, bCrown, bCore, bShield); scene.add(bossM);
+
+      const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 36), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+      shockRing.rotation.x = -Math.PI / 2; shockRing.position.y = 0.08; shockRing.visible = false; scene.add(shockRing);
+
+      // Hit/Burst Shockwave Ripple Pool
+      const vfxPool = Array.from({ length: 6 }, () => {
+        const m = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 28), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+        m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m);
+        return { m, t: 0, dur: 0.45, maxS: 4 };
+      });
+      const spawnVfx = (x, y, z, hex, maxS) => {
+        const slot = vfxPool.find((v) => !v.m.visible) || vfxPool[0];
+        slot.m.visible = true; slot.m.position.set(x, Math.max(0.08, y), z);
+        slot.m.material.color.setHex(hex); slot.t = 0; slot.maxS = maxS || 4.2; slot.m.scale.setScalar(1);
+      };
+
+      const meteorZone = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.08, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.48 }));
+      meteorZone.visible = false; scene.add(meteorZone);
+
+      const bPool = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 })); m.visible = false; scene.add(m); return m; });
+      const mkBeacon = () => {
+        const g = new THREE.Group();
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 6, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }));
+        g.add(core, ring); g.visible = false; scene.add(g);
+        return {
+          show(x, y, z, hex, p) {
+            g.visible = true; g.position.set(x, y, z);
+            core.material.color.setHex(hex); ring.material.color.setHex(hex);
+            core.rotation.y += 0.25; const s = 0.55 + Math.sin(Math.min(1, p) * Math.PI) * 0.7;
+            core.scale.setScalar(s); ring.scale.setScalar(1.3 - Math.min(1, p) * 0.65);
+          },
+          hide() { g.visible = false; }
+        };
+      };
+      const bossBeacon = mkBeacon(), shotBeacon = mkBeacon();
+
+      const keys = {}; const joy = { x: 0, y: 0 };
+      const act = { atk: false, dash: false, jump: false, guard: false, burst: false };
+      let autoCam = true;
+      let camAngle = 0;
+
+      mountJoystick(ctrls, '2d', 'เดินรอบทิศ (WASD)', (v) => { joy.x = v.x; joy.y = v.y; });
+      const actBox = document.createElement('div'); actBox.className = 'ctrl-actions';
+      const camBar = document.createElement('div'); camBar.style.cssText = 'display:flex;justify-content:space-between;gap:6px;';
+      const autoBtn = addTouchBtn(camBar, 'Auto-Cam: ON', 'btn-sky', () => { autoCam = !autoCam; autoBtn.textContent = 'Auto-Cam: ' + (autoCam ? 'ON' : 'OFF'); });
+      autoBtn.style.minHeight = '34px';
+      const qBtn = addTouchBtn(camBar, '↺ Q', '', null, (h) => { keys.Q = h; }); qBtn.style.minHeight = '34px';
+      const eBtn = addTouchBtn(camBar, 'E ↻', '', null, (h) => { keys.E = h; }); eBtn.style.minHeight = '34px';
+      actBox.appendChild(camBar);
+
+      const row = document.createElement('div'); row.className = 'ctrl-row';
+      actBox.appendChild(row);
+      ctrls.appendChild(actBox);
+
+      if (id === 6 || id === 10) addTouchBtn(row, 'กระโดด (Space)', 'btn-amber', () => { act.jump = true; });
+      addTouchBtn(row, id === 4 ? 'Roll (Shift)' : 'Dash (Shift)', 'btn-sky', () => { act.dash = true; });
+      if (id === 10) addTouchBtn(row, 'Guard/Parry (K)', 'btn-orange', null, (h) => { act.guard = h; });
+      addTouchBtn(row, id === 4 || id === 6 ? 'ยิง (J)' : 'โจมตี (J)', 'btn-primary', () => { act.atk = true; });
+      let burstBtn = null;
+      if (id === 10) burstBtn = addTouchBtn(row, 'Burst พังโล่ (U)', 'btn-orange', () => { act.burst = true; });
+
+      let dragPtr = null;
+      vp.onpointerdown = (e) => { if (playing) { dragPtr = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { vp.setPointerCapture(e.pointerId); } catch {} } };
+      vp.onpointermove = (e) => {
+        if (!dragPtr || dragPtr.id !== e.pointerId) return;
+        const dx = e.clientX - dragPtr.x; const dy = e.clientY - dragPtr.y;
+        dragPtr.x = e.clientX; dragPtr.y = e.clientY;
+        if (id === 4) { px = THREE.MathUtils.clamp(px + dx * 0.032, -5.2, 5.2); py = THREE.MathUtils.clamp(py - dy * 0.024, 0, 3.2); }
+        else camAngle -= dx * 0.0085;
+      };
+      vp.onpointerup = (e) => { if (dragPtr && dragPtr.id === e.pointerId) dragPtr = null; };
+      vp.onpointercancel = (e) => { if (dragPtr && dragPtr.id === e.pointerId) dragPtr = null; };
+
+      const onKD = (e) => {
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.L = true;
+        if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.R = true;
+        if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.U = true;
+        if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.D = true;
+        if (e.code === 'KeyQ') keys.Q = true;
+        if (e.code === 'KeyE') keys.E = true;
+        if (e.code === 'Space') { e.preventDefault(); if (id === 6 || id === 10) act.jump = true; else act.dash = true; }
+        if (e.code === 'ShiftLeft') { e.preventDefault(); act.dash = true; }
+        if (e.code === 'KeyJ') { e.preventDefault(); act.atk = true; }
+        if (e.code === 'KeyK') { e.preventDefault(); act.guard = true; }
+        if (e.code === 'KeyU') { e.preventDefault(); act.burst = true; }
+      };
+      const onKU = (e) => {
+        if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.L = false;
+        if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.R = false;
+        if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.U = false;
+        if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.D = false;
+        if (e.code === 'KeyQ') keys.Q = false;
+        if (e.code === 'KeyE') keys.E = false;
+        if (e.code === 'KeyK') act.guard = false;
+      };
+      window.addEventListener('keydown', onKD); window.addEventListener('keyup', onKU);
+
+      let playing = false, px = 0, pz = 8, py = 0, vy = 0, hp = 120, maxHp = 120, bossHp = 220, bossMax = 220, invuln = 0;
+      let bYaw = 0, shootT = 1.4, ringR = 0, ringActive = false, ringHit = false, ringCd = 3.5;
+      let charge = 50, stagger = 0, stunT = 0, shielded = false, meteorT = 5.0, meteorWarn = 0, mx = 0, mz = 0, shake = 0;
+      let shootWarned = false, ringWarned = false, tutSurvive = 0;
+      const bolts = [];
+
+      const reset3D = (startNow) => {
+        const tier = getTier();
+        maxHp = tier >= 1 ? 165 : 120; hp = maxHp;
+        bossMax = id === 10 ? 440 : id === 2 ? 220 : id === 9 ? 260 : 200; bossHp = bossMax;
+        px = 0; pz = 8.2; py = 0; vy = 0; camAngle = 0; invuln = 0; charge = 50; stagger = 0; stunT = 0;
+        shielded = false; ringActive = false; ringCd = 3.2; meteorT = 4.6; meteorWarn = 0; bolts.length = 0;
+        shootWarned = false; ringWarned = false; tutSurvive = 0; bossBeacon.hide(); shotBeacon.hide();
+        vfxPool.forEach((v) => { v.m.visible = false; });
+        if (startNow !== false) { playing = true; ov.classList.add('hidden'); startBgm(id); }
+      };
+      tutApi.bindRestart((s) => reset3D(s));
+      ov.querySelector('#btn-go3d').onclick = () => { if (tutApi.get()) tutApi.set(false, true); else reset3D(true); };
+      ov.querySelector('#btn-tut3d').onclick = () => tutApi.set(true, true);
+
+      let raf = 0, last = performance.now();
+      const tick = (now) => {
+        const dt = Math.min(0.04, (now - last) / 1000); last = now;
+        const tier = getTier();
+        if (keys.Q) camAngle += 2.0 * dt;
+        if (keys.E) camAngle -= 2.0 * dt;
+        if (shake > 0) shake = Math.max(0, shake - dt);
+
+        vfxPool.forEach((v) => {
+          if (!v.m.visible) return;
+          v.t += dt; const p = v.t / v.dur;
+          if (p >= 1) v.m.visible = false;
+          else { v.m.scale.setScalar(1 + p * v.maxS); v.m.material.opacity = (1 - p) * 0.9; }
+        });
+
+        if (playing) {
+          if (invuln > 0) invuln = Math.max(0, invuln - dt);
+          if (stunT > 0) stunT = Math.max(0, stunT - dt);
+          if (tier >= 5 || tutApi.get()) {
+            hp = Math.min(maxHp, hp + 5 * dt);
+            if (id === 10) charge = Math.min(200, charge + 18 * dt);
+          }
+
+          if (autoCam && !dragPtr && !keys.Q && !keys.E && id !== 4) {
+            const dCam = Math.atan2(px - bossM.position.x, pz - bossM.position.z);
+            let cd = dCam - camAngle;
+            while (cd > Math.PI) cd -= Math.PI * 2;
+            while (cd < -Math.PI) cd += Math.PI * 2;
+            camAngle += cd * Math.min(1, 2.0 * dt);
+          }
+
+          let ix = (keys.R ? 1 : 0) - (keys.L ? 1 : 0) + joy.x;
+          let iz = (keys.D ? 1 : 0) - (keys.U ? 1 : 0) + joy.y;
+          const spd = act.dash ? 18 : 6.9;
+          if (act.dash) {
+            invuln = Math.max(invuln, 0.3);
+            if (id === 2 || id === 4 || id === 6 || id === 9) tutApi.mark(id === 4 ? 1 : id === 6 ? 2 : 0);
+          }
+          if (Math.hypot(ix, iz) > 0.08) {
+            const c = Math.cos(camAngle), s = Math.sin(camAngle);
+            const wx = ix * c + iz * s, wz = -ix * s + iz * c;
+            const l = Math.hypot(wx, wz) || 1;
+            px += (wx / l) * spd * dt; pz += (wz / l) * spd * dt;
+            playerM.rotation.y = Math.atan2(wx, wz);
+          }
+          const pr = Math.hypot(px, pz); if (pr > 11.2) { px *= 11.2 / pr; pz *= 11.2 / pr; }
+          if (act.jump && py === 0) {
+            vy = 11.0;
+            if (id === 6 || id === 10) tutApi.mark(id === 6 ? 0 : 1);
+          }
+          vy -= 26 * dt; py = Math.max(0, py + vy * dt); if (py === 0) vy = 0;
+
+          if (id === 10 && act.guard) tutApi.mark(0);
+          if (id === 4) { tutSurvive += dt; if (tutSurvive > 5) tutApi.mark(2); }
+
+          const phase = bossHp <= bossMax * 0.35 ? 3 : bossHp <= bossMax * 0.7 ? 2 : 1;
+          if (stunT <= 0) {
+            bYaw += (id === 2 && phase >= 2 ? 1.55 : 1.1) * (tier >= 2 ? 0.65 : 1) * dt;
+            bossM.position.set(Math.sin(now * 0.0008) * 3.0, 0, Math.cos(now * 0.0007) * 3.0 - 1.5);
+            bossM.rotation.y = bYaw;
+          }
+          bCore.rotation.y += 2.2 * dt;
+          if (id === 10 && phase >= 2 && !shielded && Math.random() < 0.005) shielded = true;
+
+          if (act.burst && charge >= 100 && id === 10) {
+            charge -= 100; shielded = false; bossHp = Math.max(0, bossHp - (stunT > 0 ? 64 : 46)); stagger = Math.min(100, stagger + 44); shake = 0.4;
+            spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0xf59e0b, 7.5);
+            tutApi.mark(2);
+          }
+
+          if (act.atk) {
+            const d = Math.hypot(px - bossM.position.x, pz - bossM.position.z);
+            if (d < 4.3 || id === 4 || id === 6 || id === 9) {
+              let dmg = stunT > 0 ? 28 : shielded ? 5 : 16;
+              if (id === 2 && d < 4.3) {
+                const fwdX = Math.sin(bYaw), fwdZ = Math.cos(bYaw);
+                const dot = ((px - bossM.position.x) / (d || 1)) * fwdX + ((pz - bossM.position.z) / (d || 1)) * fwdZ;
+                if (dot >= (tier >= 3 ? 0.15 : -0.24)) dmg = tier >= 5 ? 8 : 0;
+                else tutApi.mark(1);
+              }
+              if (id === 4) tutApi.mark(0);
+              if (id === 6 || id === 9) tutApi.mark(1);
+              bossHp = Math.max(0, bossHp - dmg);
+              charge = Math.min(200, charge + (tier >= 3 ? 26 : 18));
+              stagger = Math.min(100, stagger + 12);
+              spawnVfx(bossM.position.x, 0.9, bossM.position.z, 0x38bdf8, 4.0);
+              if (stagger >= 100 && stunT <= 0) { stunT = 2.8; shielded = false; stagger = 0; }
+              if (bossHp <= 0) {
+                if (tutApi.get()) { bossHp = bossMax; hp = maxHp; tutApi.mark(2); spawnVfx(bossM.position.x, 1.0, bossM.position.z, 0x22c55e, 7.0); }
+                else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'ผ่านด่านที่ ' + id + ' แล้ว!'; triggerWin(); }
+              }
+            }
+          }
+
+          // Ring attack
+          ringCd -= dt;
+          if (ringCd <= 0.6 && !ringActive && stunT <= 0) { if (!ringWarned) { ringWarned = true; sfxWarn('RED'); } } else ringWarned = false;
+          if (ringCd <= 0 && !ringActive && stunT <= 0) { ringWarned = false; ringActive = true; ringR = 1.2; ringHit = false; ringCd = phase === 3 ? 3.2 : 4.5; }
+          if (ringActive) {
+            ringR += (phase === 3 ? 8.0 : 6.4) * dt;
+            if (!ringHit && Math.abs(Math.hypot(px - bossM.position.x, pz - bossM.position.z) - ringR) < 0.78 && py < 0.9 && invuln <= 0) {
+              ringHit = true; hp = Math.max(0, hp - (tier >= 2 ? 14 : 20)); invuln = 0.45; shake = 0.25;
+            }
+            if (ringR > 12.6) { ringActive = false; if (!ringHit && (id === 2 || id === 9)) tutApi.mark(2); }
+          }
+
+          if (id === 10 && phase >= 2 && stunT <= 0) {
+            if (meteorWarn > 0) {
+              meteorWarn -= dt;
+              if (meteorWarn <= 0) {
+                shake = 0.4; spawnVfx(mx, 0.2, mz, 0xef4444, 6.2);
+                if (Math.hypot(px - mx, pz - mz) < 2.6 && invuln <= 0) { hp = Math.max(0, hp - (tier >= 2 ? 20 : 30)); invuln = 0.55; }
+              }
+            } else {
+              meteorT -= dt;
+              if (meteorT <= 0) { mx = px; mz = pz; meteorWarn = 1.35; meteorT = phase === 3 ? 4.0 : 5.5; sfxWarn('RED'); }
+            }
+          }
+
+          shootT -= dt;
+          if (shootT <= 0.48 && stunT <= 0) { if (!shootWarned) { shootWarned = true; sfxWarn('SHOT'); } }
+          if (shootT <= 0 && stunT <= 0) {
+            shootWarned = false;
+            shootT = (tier >= 3 ? 1.7 : 1.15) * (phase === 3 ? 0.85 : 1);
+            const aim = Math.atan2(px - bossM.position.x, pz - bossM.position.z);
+            const offs = phase >= 2 ? [-0.28, 0, 0.28] : [0];
+            for (const o of offs) {
+              const a = aim + o;
+              bolts.push({ x: bossM.position.x, z: bossM.position.z, vx: Math.sin(a) * 9.5, vz: Math.cos(a) * 9.5 });
+            }
+          }
+          for (let i = bolts.length - 1; i >= 0; i--) {
+            const b = bolts[i]; b.x += b.vx * dt; b.z += b.vz * dt;
+            if (Math.hypot(b.x - px, b.z - pz) < 0.88 && invuln <= 0) {
+              hp = Math.max(0, hp - (act.guard ? 5 : tier >= 2 ? 12 : 17)); invuln = 0.45; bolts.splice(i, 1);
+            } else if (Math.hypot(b.x, b.z) > 13) bolts.splice(i, 1);
+          }
+          if (hp <= 0) {
+            if (tutApi.get()) { hp = maxHp; invuln = 1.0; spawnVfx(px, 0.5, pz, 0x38bdf8, 4.0); }
+            else { playing = false; stopBgm(); ov.classList.remove('hidden'); ov.querySelector('#ov-msg3d').textContent = 'พลังชีวิตหมด ลองใหม่'; }
+          }
+          act.atk = false; act.dash = false; act.jump = false; act.burst = false;
+        }
+
+        if (playing && stunT <= 0 && meteorWarn > 0) bossBeacon.show(mx, 2.5, mz, 0xef4444, 1 - meteorWarn / 1.35);
+        else if (playing && stunT <= 0 && ringCd <= 0.6 && !ringActive) bossBeacon.show(bossM.position.x, 3.2, bossM.position.z, 0xef4444, 1 - ringCd / 0.6);
+        else bossBeacon.hide();
+        if (playing && stunT <= 0 && shootT <= 0.48) shotBeacon.show(bossM.position.x, 2.8, bossM.position.z, 0x38bdf8, 1 - shootT / 0.48);
+        else shotBeacon.hide();
+
+        playerM.position.set(px, py, pz);
+        bShield.visible = shielded;
+        shockRing.visible = ringActive; if (ringActive) { shockRing.position.set(bossM.position.x, 0.08, bossM.position.z); shockRing.scale.set(ringR, ringR, 1); }
+        meteorZone.visible = meteorWarn > 0; if (meteorZone.visible) meteorZone.position.set(mx, 0.06, mz);
+        bPool.forEach((m, i) => { if (bolts[i]) { m.visible = true; m.position.set(bolts[i].x, 0.9, bolts[i].z); } else m.visible = false; });
+
+        const sxOff = shake > 0 ? (Math.random() - 0.5) * 0.35 : 0;
+        camera.position.set(px + Math.sin(camAngle) * 11.4 + sxOff, 10.2 + py, pz + Math.cos(camAngle) * 11.4);
+        camera.lookAt((px + bossM.position.x) * 0.45, 1.1, (pz + bossM.position.z) * 0.45);
+        renderer.render(scene, camera);
+
+        if (burstBtn) burstBtn.disabled = charge < 100;
+        hud.textContent = (tutApi.get() ? '[TUTORIAL] · ' : '') + 'HP: ' + Math.ceil(hp) + '/' + maxHp + ' · TARGET: ' + Math.ceil(bossHp) + '/' + bossMax + (id === 10 ? ' · BURST: ' + Math.floor(charge) + '/200' : '');
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      return () => {
+        cancelAnimationFrame(raf); stopBgm();
+        window.removeEventListener('keydown', onKD); window.removeEventListener('keyup', onKU);
+        createdTextures.forEach((t) => t.dispose());
+        scene.traverse((o) => {
+          if (o.isMesh) {
+            if (o.geometry) o.geometry.dispose();
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach((m) => m && m.dispose && m.dispose());
+          }
+        });
+        renderer.dispose();
+      };
+    }
+
+    document.getElementById('btn-bgm').onclick = () => {
+      bgmMuted = !bgmMuted;
+      const b = document.getElementById('btn-bgm');
+      b.textContent = bgmMuted ? 'เพลง: ปิด' : 'เพลง: เปิด';
+      b.className = 'btn' + (bgmMuted ? '' : ' btn-sky');
+    };
+    document.getElementById('btn-reset').onclick = () => { state = { unlockedStage: 1, answers: {} }; currentView = 1; persist(); renderView(); };
+    document.getElementById('brand-home').onclick = (e) => { e.preventDefault(); currentView = state.unlockedStage; renderView(); };
+    document.getElementById('btn-save-json').onclick = () => {
+      const savedAt = new Date().toISOString();
+      const payload = { app: 'game-outside-game', version: 3, savedAt, unlockedStage: state.unlockedStage, answers: state.answers, checksum: checksumSave(state.unlockedStage, state.answers, savedAt) };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'game-outside-save.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+      document.getElementById('save-feedback').textContent = ' · บันทึกไฟล์เซฟแล้ว';
+    };
+    document.getElementById('btn-load-json').onclick = () => document.getElementById('save-file-input').click();
+    document.getElementById('save-file-input').onchange = async (e) => {
+      const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+      try {
+        const p = JSON.parse(await f.text());
+        if (p.app !== 'game-outside-game' || p.version !== 3 || p.checksum !== checksumSave(p.unlockedStage, p.answers || {}, p.savedAt)) {
+          document.getElementById('save-feedback').textContent = ' · ไฟล์เซฟไม่ถูกต้อง'; return;
+        }
+        state = { unlockedStage: p.unlockedStage, answers: p.answers || {} };
+        currentView = state.unlockedStage; persist(); renderView();
+        document.getElementById('save-feedback').textContent = ' · โหลดไฟล์เซฟสำเร็จ';
+      } catch { document.getElementById('save-feedback').textContent = ' · อ่านไฟล์ไม่สำเร็จ'; }
+    };
+
+    renderView();
   </script>
 </body>
-</html>
-`;
+</html>`;
 }

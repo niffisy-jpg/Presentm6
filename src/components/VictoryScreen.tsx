@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Gift, Info, RotateCcw, Trophy } from 'lucide-react';
-import type { VictoryPayload } from '../types';
+import { TOTAL_STAGES, type VictoryPayload } from '../types';
 
 interface VictoryScreenProps {
   payload: VictoryPayload | null;
@@ -18,11 +18,11 @@ interface Particle {
 }
 
 const FIREWORK_COLORS = [
-  '#22C55E', // Neon Green
-  '#F97316', // Neon Orange
-  '#FACC15', // Gold
-  '#38BDF8', // Sky Blue
-  '#A78BFA', // Violet
+  '#22C55E',
+  '#F97316',
+  '#FACC15',
+  '#38BDF8',
+  '#A78BFA',
 ];
 
 export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
@@ -53,8 +53,7 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
     const spawnBurst = (cx?: number, cy?: number) => {
       const x = cx ?? Math.random() * canvas.width * 0.8 + canvas.width * 0.1;
       const y = cy ?? Math.random() * canvas.height * 0.45 + canvas.height * 0.08;
-      const color =
-        FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
+      const color = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
       const count = 42;
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
@@ -71,27 +70,22 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
       }
     };
 
-    // Initial celebratory bursts
     spawnBurst(window.innerWidth * 0.28, window.innerHeight * 0.25);
     spawnBurst(window.innerWidth * 0.72, window.innerHeight * 0.22);
 
     const intervalId = window.setInterval(() => {
-      if (particles.length < 240) {
-        spawnBurst();
-      }
+      if (particles.length < 240) spawnBurst();
     }, 1150);
 
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-
       particles = particles.filter((p) => p.alpha > 0.03);
       for (const p of particles) {
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.045; // gravity
+        p.vy += 0.045;
         p.vx *= 0.985;
         p.alpha *= 0.976;
-
         ctx.globalAlpha = p.alpha;
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -129,7 +123,7 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
           ไม่สามารถถอดรหัสของขวัญได้
         </h1>
         <p className="text-sm text-zinc-300">
-          รหัสจากทั้ง 8 ด่านไม่ตรงกับกุญแจ AES หรือข้อมูลในเครื่องถูกล้างไป กรุณากดเริ่มเล่นใหม่เพื่อกรอกรหัสอีกครั้ง
+          รหัสจากทั้ง {TOTAL_STAGES} ด่านไม่ตรงกับกุญแจ AES หรือข้อมูลในเครื่องถูกล้างไป กรุณากดเริ่มเล่นใหม่เพื่อเล่นอีกครั้ง
         </p>
         <button
           type="button"
@@ -145,7 +139,6 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
 
   return (
     <section aria-labelledby="victory-title" className="relative space-y-6">
-      {/* Fireworks Overlay Canvas */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
@@ -156,9 +149,9 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-emerald-400">
             <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>ภารกิจสำเร็จครบ 8 ด่าน</span>
+            <span>ผ่านครบ {TOTAL_STAGES} ด่าน</span>
             <span aria-hidden="true">·</span>
-            <span className="text-zinc-400">ถอดรหัส AES-256 สำเร็จ</span>
+            <span className="text-zinc-400">ถอดรหัสของขวัญสำเร็จ</span>
           </div>
 
           <h1
@@ -166,7 +159,7 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
             className="text-2xl font-bold tracking-tight text-white sm:text-4xl"
             style={{ textWrap: 'balance' }}
           >
-            ยินดีด้วย! คุณผ่านครบทั้ง 8 ด่านแล้ว
+            ยินดีด้วย! คุณผ่านครบทั้ง {TOTAL_STAGES} ด่านแล้ว
           </h1>
 
           <p className="text-sm font-mono text-orange-300">
@@ -174,18 +167,16 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
           </p>
         </div>
 
-        {/* Greeting Message */}
         <div className="mt-6 rounded-lg border border-zinc-800 bg-[#080A0D] p-5 sm:p-6">
           <p className="whitespace-pre-line text-base leading-relaxed text-zinc-200">
             {payload.victoryMessage}
           </p>
         </div>
 
-        {/* Decrypted Steam Key Box */}
         <div className="mt-6 rounded-xl border border-emerald-500/50 bg-[#080A0D] p-5 sm:p-6">
           <div className="flex items-center gap-2 text-xs font-mono text-emerald-400">
             <Gift className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>ของขวัญปีใหม่ของคุณ · STEAM PRODUCT KEY</span>
+            <span>ของขวัญของคุณ · STEAM PRODUCT KEY</span>
           </div>
 
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -213,20 +204,13 @@ export function VictoryScreen({ payload, onReset }: VictoryScreenProps) {
           </div>
         </div>
 
-        {/* Redemption Instructions & Trade Note */}
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="rounded-lg border border-zinc-800 bg-[#080A0D] p-4 space-y-2">
-            <h2 className="text-sm font-semibold text-white">
-              วิธีเติมโค้ดรับเกมบน Steam
-            </h2>
+            <h2 className="text-sm font-semibold text-white">วิธีเติมโค้ดรับเกมบน Steam</h2>
             <ol className="list-decimal list-inside space-y-1 text-sm text-zinc-300 leading-relaxed">
               <li>เปิดโปรแกรม Steam บนคอมพิวเตอร์</li>
-              <li>
-                คลิกเมนู <span className="font-mono text-emerald-300">Games</span> ที่แถบด้านบนซ้าย
-              </li>
-              <li>
-                เลือก <span className="font-mono text-emerald-300">Activate a Product on Steam...</span>
-              </li>
+              <li>คลิกเมนู <span className="font-mono text-emerald-300">Games</span> ที่แถบด้านบนซ้าย</li>
+              <li>เลือก <span className="font-mono text-emerald-300">Activate a Product on Steam...</span></li>
               <li>วาง Steam Key ด้านบนแล้วกดยืนยันเพื่อรับเกมเข้าคลัง</li>
             </ol>
           </div>

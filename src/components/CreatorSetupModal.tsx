@@ -1,166 +1,104 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Check,
   Copy,
   Download,
-  Eye,
-  EyeOff,
   KeyRound,
-  Play,
+  Shuffle,
   Sparkles,
 } from 'lucide-react';
-import type { GameConfig } from '../types';
+import type { GameConfig, StageTuple } from '../types';
 import {
-  encryptTextWithChain,
-  encryptVictoryPayload,
-  hashAnswer,
+  generateGameConfigFromCodes,
   normalizeAnswer,
+  validateStageCode,
 } from '../utils/crypto';
-import {
-  MorseAudioPlayer,
-  encodeToMorseUnits,
-  validateMorseText,
-} from '../utils/morse';
-import {
-  encodeBinaryRows,
-  encodeDtmfTones,
-  rot13Encrypt,
-  validateAlphaOnly,
-  validateAsciiCode,
-  validateDigitsOnly,
-} from '../utils/ciphers';
-import { generateStegoPngDataUrl } from '../utils/stegoCanvas';
 import { buildStandaloneHtml } from '../utils/standaloneHtmlBuilder';
 
 interface CreatorSetupModalProps {
   onApplyConfigLive: (newConfig: GameConfig) => void;
 }
 
+const STAGE_LABELS = [
+  'ด่าน 1 · Iron Bastion (2D)',
+  'ด่าน 2 · Obsidian Stalker (3D)',
+  'ด่าน 3 · Twin Surge (2D)',
+  'ด่าน 4 · Skyway Interceptor (3D)',
+  'ด่าน 5 · Prism Tempest (2D)',
+  'ด่าน 6 · Spire Sentinel (3D)',
+  'ด่าน 7 · Crossfire Duo (2D)',
+  'ด่าน 8 · Tempest Wire (2D)',
+  'ด่าน 9 · Crucible Gauntlet (3D)',
+  'ด่าน 10 · Sovereign Apex (3D)',
+];
+
+const DEFAULT_PLACEHOLDERS: StageTuple = [
+  'BASTION01',
+  'STALKER02',
+  'SURGE03',
+  'SKYWAY04',
+  'PRISM05',
+  'SPIRE06',
+  'DUO07',
+  'WIRE08',
+  'CRUCIBLE09',
+  'APEX10',
+];
+
+function randomCode(prefix: string): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${prefix}-${suffix}`;
+}
+
 export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps) {
-  const [ans1, setAns1] = useState<string>('');
-  const [ans2, setAns2] = useState<string>('');
-  const [ans3, setAns3] = useState<string>('');
-  const [ans4, setAns4] = useState<string>('');
-  const [ans5, setAns5] = useState<string>('');
-  const [ans6, setAns6] = useState<string>('');
-  const [ans7, setAns7] = useState<string>('');
-  const [ans8, setAns8] = useState<string>('');
+  const [codes, setCodes] = useState<string[]>([...DEFAULT_PLACEHOLDERS]);
   const [steamKey, setSteamKey] = useState<string>('');
   const [victoryMessage, setVictoryMessage] = useState<string>(
-    'สวัสดีปีใหม่! ขอบคุณที่ร่วมสนุกจนผ่านครบทุกด่าน ขอให้เป็นปีที่ดีและสนุกกับของขวัญข้างล่างนี้นะ!',
+    'ยินดีด้วย! ผ่านครบทั้ง 10 ด่านแล้ว ขอให้สนุกกับของขวัญข้างล่างนี้เลย!',
   );
-  const [senderTag, setSenderTag] = useState<string>(
-    'ส่งจากเพื่อนของคุณ · Game Outside Game',
-  );
+  const [senderTag, setSenderTag] = useState<string>('Game Outside Game · 10-Stage Edition');
 
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [generatedConfig, setGeneratedConfig] = useState<GameConfig | null>(null);
   const [copiedConfig, setCopiedConfig] = useState<boolean>(false);
-  const [previewBoost, setPreviewBoost] = useState<boolean>(false);
-  const playerRef = useRef<MorseAudioPlayer | null>(null);
 
-  const handleTestMorse = () => {
-    const { valid, invalidChars } = validateMorseText(ans1);
-    if (!valid) {
-      setErrorMsg(
-        invalidChars.length
-          ? `ด่าน 1 รองรับเฉพาะ A-Z และ 0-9 (พบตัวอักษรที่ใช้ไม่ได้: ${invalidChars.join(', ')})`
-          : 'กรุณากรอกคำตอบด่าน 1 ก่อนทดสอบเสียง',
-      );
-      return;
-    }
+  const handleRandomizeCodes = () => {
+    const prefixes = ['BST', 'STK', 'SRG', 'SKY', 'PRS', 'SPR', 'DUO', 'WIR', 'CRC', 'APX'];
+    setCodes(prefixes.map((p) => randomCode(p)));
     setErrorMsg('');
-    if (!playerRef.current) playerRef.current = new MorseAudioPlayer();
-    const units = encodeToMorseUnits(ans1);
-    playerRef.current.play(
-      units,
-      1.0,
-      () => {},
-      () => {},
-    );
   };
 
   const handleGenerate = (e: FormEvent) => {
     e.preventDefault();
-    const c1 = normalizeAnswer(ans1);
-    const c2 = normalizeAnswer(ans2);
-    const c3 = normalizeAnswer(ans3);
-    const c4 = normalizeAnswer(ans4);
-    const c5 = normalizeAnswer(ans5);
-    const c6 = normalizeAnswer(ans6);
-    const c7 = normalizeAnswer(ans7);
-    const c8 = normalizeAnswer(ans8);
+    const normalized = codes.map(normalizeAnswer);
     const cleanKey = steamKey.trim();
     const cleanMsg = victoryMessage.trim();
 
-    if (!c1 || !c2 || !c3 || !c4 || !c5 || !c6 || !c7 || !c8 || !cleanKey || !cleanMsg) {
-      setErrorMsg('กรุณากรอกคำตอบครบทั้ง 8 ด่าน Steam Key และคำอวยพรให้ครบทุกช่อง');
+    if (normalized.some((c) => !c) || !cleanKey || !cleanMsg) {
+      setErrorMsg('กรุณากรอกรหัสผ่านทั้ง 10 ด่าน Steam Key และข้อความให้ครบทุกช่อง');
       return;
     }
 
-    const morseValidation = validateMorseText(c1);
-    if (!morseValidation.valid) {
-      setErrorMsg(
-        `คำตอบด่าน 1 ต้องเป็น A-Z หรือ 0-9 เท่านั้น (พบ: ${morseValidation.invalidChars.join(', ')})`,
-      );
-      return;
-    }
-    if (!validateAsciiCode(c3) || !validateAsciiCode(c4)) {
-      setErrorMsg('รหัสรางวัลจากเกม 2D (ด่าน 3) และ 3D (ด่าน 4) ควรเป็น A-Z, 0-9 หรือขีด -');
-      return;
-    }
-    if (!validateDigitsOnly(c5)) {
-      setErrorMsg('คำตอบด่าน 5 (DTMF เสียงโทรศัพท์) ต้องเป็นตัวเลข 0-9 ล้วนเท่านั้น');
-      return;
-    }
-    if (!validateAsciiCode(c6)) {
-      setErrorMsg('คำตอบด่าน 6 (Binary LED) ต้องเป็นตัวอักษร ASCII (A-Z, 0-9, -)');
-      return;
-    }
-    if (!validateAlphaOnly(c7)) {
-      setErrorMsg('คำตอบด่าน 7 (พิกัด ROT13) ต้องเป็นตัวอักษรภาษาอังกฤษ A-Z ล้วนเท่านั้น');
-      return;
+    for (let i = 0; i < 10; i++) {
+      if (!validateStageCode(normalized[i])) {
+        setErrorMsg(
+          `รหัสผ่านด่าน ${i + 1} ต้องเป็นตัวอักษร A-Z, ตัวเลข 0-9 หรือขีด "-" ความยาว 3–24 ตัว`,
+        );
+        return;
+      }
     }
 
     setErrorMsg('');
-
-    const stage1MorseUnits = encodeToMorseUnits(c1);
-    const stage2ImageBase64 = generateStegoPngDataUrl(c2);
-    const stage3RewardCipher = encryptTextWithChain(c3, [c1, c2]);
-    const stage4RewardCipher = encryptTextWithChain(c4, [c1, c2, c3]);
-    const stage5DtmfTones = encodeDtmfTones(c5);
-    const stage6BinaryRows = encodeBinaryRows(c6);
-    const stage7Cipher = rot13Encrypt(c7);
-
-    const encryptedVictory = encryptVictoryPayload(
-      {
-        steamKey: cleanKey,
-        victoryMessage: cleanMsg,
-        senderTag: senderTag.trim() || 'Game Outside Game',
-      },
-      [c1, c2, c3, c4, c5, c6, c7, c8],
-    );
-
-    const newConfig: GameConfig = {
-      stage1Hash: hashAnswer(c1),
-      stage1MorseUnits,
-      stage2Hash: hashAnswer(c2),
-      stage2ImageBase64,
-      stage3Hash: hashAnswer(c3),
-      stage3RewardCipher,
-      stage4Hash: hashAnswer(c4),
-      stage4RewardCipher,
-      stage5Hash: hashAnswer(c5),
-      stage5DtmfTones,
-      stage6Hash: hashAnswer(c6),
-      stage6BinaryRows,
-      stage7Hash: hashAnswer(c7),
-      stage7Cipher,
-      stage8Hash: hashAnswer(c8),
-      encryptedVictory,
-    };
-
+    const newConfig = generateGameConfigFromCodes(normalized as StageTuple, {
+      steamKey: cleanKey,
+      victoryMessage: cleanMsg,
+      senderTag: senderTag.trim() || 'Game Outside Game',
+    });
     setGeneratedConfig(newConfig);
   };
 
@@ -198,16 +136,16 @@ export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps)
       <div className="space-y-2">
         <div className="flex items-center gap-2 text-xs font-mono text-orange-400">
           <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>หน้าต่างลับสำหรับผู้สร้าง · ?setup=true</span>
+          <span>หน้าต่างตั้งค่าสำหรับผู้สร้าง · ?setup=true</span>
         </div>
         <h1
           id="setup-title"
           className="text-2xl font-bold tracking-tight text-white sm:text-3xl"
         >
-          ตั้งค่าปริศนาทั้ง 8 ด่าน (Creator Setup Mode)
+          ตั้งค่ารหัสผ่านทั้ง 10 ด่านและของขวัญ (Creator Setup Mode)
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-zinc-300">
-          กำหนดคำตอบทั้ง 8 ด่านและ Steam Key จริง ระบบจะสร้างค่า SHA-256 Hash, ภาพซ่อนรหัส, เสียง Morse/DTMF, ไบนารี, และเข้ารหัสหน้า Victory ด้วย AES-256 โดยใช้คำตอบทั้ง 8 ด่านต่อกันเป็น Key
+          กำหนดรหัสผ่านด่าน (Stage Clear Code) สำหรับทั้ง 10 ด่านและ Steam Key ของขวัญ เมื่อผู้เล่นเล่นผ่านแต่ละด่าน ระบบจะเปิดเผยรหัสของด่านนั้นให้โดยอัตโนมัติ
         </p>
       </div>
 
@@ -215,140 +153,39 @@ export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps)
         onSubmit={handleGenerate}
         className="space-y-5 rounded-xl border border-zinc-800 bg-[#10141A] p-5 sm:p-6"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          {/* Stage 1 */}
-          <div className="space-y-2 sm:col-span-2">
-            <label htmlFor="setup-ans1" className="block text-sm font-medium text-zinc-200">
-              ด่าน 1 · Audio Morse Code (เฉพาะ A-Z, 0-9)
-            </label>
-            <div className="flex flex-col gap-2.5 sm:flex-row">
-              <input
-                id="setup-ans1"
-                type="text"
-                value={ans1}
-                onChange={(e) => setAns1(e.target.value.toUpperCase())}
-                placeholder="เช่น OUTSIDE"
-                className="min-h-[44px] flex-1 rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleTestMorse}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:border-emerald-500/60 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>ทดสอบเสียง Morse</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Stage 2 */}
-          <div className="space-y-2">
-            <label htmlFor="setup-ans2" className="block text-sm font-medium text-zinc-200">
-              ด่าน 2 · Dark Stego PNG (#030303)
-            </label>
-            <input
-              id="setup-ans2"
-              type="text"
-              value={ans2}
-              onChange={(e) => setAns2(e.target.value.toUpperCase())}
-                placeholder="เช่น DARKCODE"
-                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Stage 3 */}
-            <div className="space-y-2">
-              <label htmlFor="setup-ans3" className="block text-sm font-medium text-zinc-200">
-                ด่าน 3 · รหัสลับรางวัลเกม 2D
-              </label>
-              <input
-                id="setup-ans3"
-                type="text"
-                value={ans3}
-                onChange={(e) => setAns3(e.target.value.toUpperCase())}
-                placeholder="เช่น ARCADE99"
-                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Stage 4 */}
-            <div className="space-y-2">
-              <label htmlFor="setup-ans4" className="block text-sm font-medium text-zinc-200">
-                ด่าน 4 · รหัสลับใน Vault 3D
-              </label>
-              <input
-                id="setup-ans4"
-                type="text"
-                value={ans4}
-                onChange={(e) => setAns4(e.target.value.toUpperCase())}
-                placeholder="เช่น CUBE3D"
-                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Stage 5 */}
-            <div className="space-y-2">
-              <label htmlFor="setup-ans5" className="block text-sm font-medium text-zinc-200">
-                ด่าน 5 · เบอร์ DTMF โทรศัพท์ (ตัวเลข 0-9 ล้วน)
-              </label>
-              <input
-                id="setup-ans5"
-                type="text"
-                inputMode="numeric"
-                value={ans5}
-                onChange={(e) => setAns5(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="เช่น 987654"
-                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Stage 6 */}
-            <div className="space-y-2">
-              <label htmlFor="setup-ans6" className="block text-sm font-medium text-zinc-200">
-                ด่าน 6 · แผงไฟ Binary LED (A-Z, 0-9)
-              </label>
-              <input
-                id="setup-ans6"
-                type="text"
-                value={ans6}
-                onChange={(e) => setAns6(e.target.value.toUpperCase())}
-                placeholder="เช่น HEXCODE"
-                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Stage 7 */}
-            <div className="space-y-2">
-              <label htmlFor="setup-ans7" className="block text-sm font-medium text-zinc-200">
-                ด่าน 7 · เข้ารหัสเลื่อนตัวอักษร Shift K=13 (เฉพาะ A-Z)
-              </label>
-              <input
-                id="setup-ans7"
-                type="text"
-                value={ans7}
-                onChange={(e) => setAns7(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
-                placeholder="เช่น CIPHERKEY"
-                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Stage 8 */}
-            <div className="space-y-2">
-              <label htmlFor="setup-ans8" className="block text-sm font-medium text-zinc-200">
-                ด่าน 8 · DNA + รหัสจากของจริงนอกจอ (เช่น PART1-XXXX)
-              </label>
-              <input
-                id="setup-ans8"
-                type="text"
-                value={ans8}
-                onChange={(e) => setAns8(e.target.value.toUpperCase())}
-                placeholder="เช่น PART1-XXXX"
-              className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-white">รหัสผ่านประจำด่าน (A-Z, 0-9, -)</span>
+          <button
+            type="button"
+            onClick={handleRandomizeCodes}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300 cursor-pointer"
+          >
+            <Shuffle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>สุ่มรหัสใหม่ทั้ง 10 ด่าน</span>
+          </button>
         </div>
 
-        {/* Steam Key & Sender */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {STAGE_LABELS.map((label, idx) => (
+            <div key={label} className="space-y-1.5">
+              <label htmlFor={`setup-ans-${idx + 1}`} className="block text-xs font-medium text-zinc-300">
+                {label}
+              </label>
+              <input
+                id={`setup-ans-${idx + 1}`}
+                type="text"
+                value={codes[idx]}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  setCodes((prev) => prev.map((c, i) => (i === idx ? val : c)));
+                }}
+                placeholder={`เช่น ${DEFAULT_PLACEHOLDERS[idx]}`}
+                className="min-h-[44px] w-full rounded-lg border border-zinc-700 bg-[#080A0D] px-3.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          ))}
+        </div>
+
         <div className="grid gap-4 border-t border-zinc-800/80 pt-5 sm:grid-cols-2">
           <div className="space-y-2">
             <label htmlFor="setup-key" className="block text-sm font-medium text-zinc-200">
@@ -378,7 +215,6 @@ export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps)
           </div>
         </div>
 
-        {/* Victory Greeting */}
         <div className="space-y-2">
           <label htmlFor="setup-msg" className="block text-sm font-medium text-zinc-200">
             ข้อความอวยพร / ของขวัญ (จะถูกเข้ารหัสด้วย AES-256)
@@ -404,20 +240,19 @@ export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps)
           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 cursor-pointer"
         >
           <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>สร้างโค้ดเข้ารหัส 8 ด่าน (Generate)</span>
+          <span>สร้างโค้ดเข้ารหัส 10 ด่าน (Generate)</span>
         </button>
       </form>
 
-      {/* Generated Output Panel */}
       {generatedConfig && (
         <div className="space-y-5 rounded-xl border border-emerald-500/40 bg-[#10141A] p-5 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-bold text-emerald-400">
-                สร้างโค้ดเข้ารหัสครบ 8 ด่านสำเร็จ!
+                สร้างโค้ดเข้ารหัสครบ 10 ด่านสำเร็จ!
               </h2>
               <p className="text-xs text-zinc-400">
-                ก๊อปปี้ CONFIG ไปวางทับใน index.html หรือกดดาวน์โหลดเป็นไฟล์ index.html เดี่ยวได้เลย
+                ดาวน์โหลดเป็นไฟล์ index.html เดี่ยวเพื่อส่งให้เพื่อนเล่น หรือกดทดลองเล่นเลย
               </p>
             </div>
 
@@ -459,44 +294,7 @@ export function CreatorSetupModal({ onApplyConfigLive }: CreatorSetupModalProps)
             </div>
           </div>
 
-          {/* Creator-Only Stego Image Preview Check */}
-          <div className="space-y-3 rounded-lg border border-zinc-800 bg-[#080A0D] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-mono text-zinc-400">
-                เช็กภาพ Steganography ด่าน 2 (ผู้สร้างดูเท่านั้น)
-              </span>
-              <button
-                type="button"
-                onClick={() => setPreviewBoost((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded border border-zinc-700 px-3 py-1 text-xs text-zinc-200 hover:border-zinc-500 cursor-pointer"
-              >
-                {previewBoost ? (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>ปิดโหมดเร่งแสง</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>เร่งแสงเช็กข้อความ (#030303)</span>
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="overflow-hidden rounded border border-zinc-800 bg-black">
-              <img
-                src={generatedConfig.stage2ImageBase64}
-                alt="ตัวอย่างภาพซ่อนรหัสด่าน 2"
-                className="mx-auto block h-auto w-full max-w-md"
-                style={{
-                  filter: previewBoost ? 'brightness(40) contrast(8)' : 'none',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Code Block */}
-          <pre className="max-h-80 overflow-auto rounded-lg border border-zinc-800 bg-[#080A0D] p-4 font-mono text-xs leading-relaxed text-emerald-300">
+          <pre className="max-h-72 overflow-auto rounded-lg border border-zinc-800 bg-[#080A0D] p-4 font-mono text-xs leading-relaxed text-emerald-300">
             {configSnippet}
           </pre>
         </div>

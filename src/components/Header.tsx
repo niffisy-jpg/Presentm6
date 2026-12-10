@@ -1,5 +1,7 @@
-import { Gift, Lock, RotateCcw, Terminal } from 'lucide-react';
-import type { ViewState } from '../types';
+import { useEffect, useState } from 'react';
+import { Gift, Lock, RotateCcw, Terminal, Volume2, VolumeX } from 'lucide-react';
+import { TOTAL_STAGES, VICTORY_VIEW, type ViewState } from '../types';
+import { isBgmMuted, onBgmMuteChange, toggleBgmMute } from '../utils/bgm';
 
 interface HeaderProps {
   currentView: ViewState;
@@ -18,12 +20,16 @@ export function Header({
   onResetProgress,
   onExitSetup,
 }: HeaderProps) {
-  const latestPlayable: ViewState = unlockedStage === 9 ? 8 : unlockedStage;
+  const latestPlayable: ViewState = unlockedStage === VICTORY_VIEW ? TOTAL_STAGES : unlockedStage;
+  const [muted, setMuted] = useState<boolean>(() => isBgmMuted());
+
+  useEffect(() => {
+    return onBgmMuteChange((m) => setMuted(m));
+  }, []);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#090B0E]/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#090B0E]/95">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:gap-8 sm:px-6">
-        {/* Zone 1: Single Brand Wordmark */}
         <a
           href="?"
           onClick={(e) => {
@@ -38,10 +44,9 @@ export function Header({
           <span>Game Outside Game</span>
         </a>
 
-        {/* Zone 2: Clean Single-Line Nav Links */}
         {!isSetupMode ? (
           <nav
-            aria-label="ทางลัดด่านปริศนา"
+            aria-label="ทางลัดด่าน"
             className="hidden md:flex items-center gap-6 text-sm font-medium"
           >
             <button
@@ -60,27 +65,27 @@ export function Header({
               type="button"
               onClick={() => onSelectStage(latestPlayable)}
               className={`inline-flex items-center gap-1.5 py-1 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded cursor-pointer ${
-                currentView > 1 && currentView < 9
+                currentView > 1 && currentView < VICTORY_VIEW
                   ? 'text-emerald-400 underline underline-offset-8 decoration-2'
                   : 'text-zinc-300 hover:text-white'
               }`}
             >
-              <span>ด่านล่าสุด ({latestPlayable}/8)</span>
+              <span>ด่านล่าสุด ({latestPlayable}/{TOTAL_STAGES})</span>
             </button>
 
             <button
               type="button"
-              disabled={unlockedStage < 9}
-              onClick={() => unlockedStage === 9 && onSelectStage(9)}
+              disabled={unlockedStage < VICTORY_VIEW}
+              onClick={() => unlockedStage === VICTORY_VIEW && onSelectStage(VICTORY_VIEW)}
               className={`inline-flex items-center gap-1.5 py-1 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded ${
-                currentView === 9
+                currentView === VICTORY_VIEW
                   ? 'text-orange-400 underline underline-offset-8 decoration-2'
-                  : unlockedStage === 9
+                  : unlockedStage === VICTORY_VIEW
                     ? 'text-zinc-300 hover:text-orange-300 cursor-pointer'
                     : 'text-zinc-600 cursor-not-allowed'
               }`}
             >
-              {unlockedStage < 9 ? (
+              {unlockedStage < VICTORY_VIEW ? (
                 <Lock className="h-3.5 w-3.5 text-zinc-600 shrink-0" aria-hidden="true" />
               ) : (
                 <Gift className="h-3.5 w-3.5 text-orange-400 shrink-0" aria-hidden="true" />
@@ -90,12 +95,30 @@ export function Header({
           </nav>
         ) : (
           <div className="hidden md:block text-xs font-mono text-orange-400 whitespace-nowrap shrink-0">
-            โหมดผู้สร้าง (Creator Setup Mode)
+            โหมดผู้สร้าง
           </div>
         )}
 
-        {/* Zone 3: 1 Primary Action */}
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {!isSetupMode && (
+            <button
+              type="button"
+              onClick={() => toggleBgmMute()}
+              aria-label={muted ? 'เปิดเสียงเพลงประกอบ' : 'ปิดเสียงเพลงประกอบ'}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                muted
+                  ? 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400'
+              }`}
+            >
+              {muted ? (
+                <VolumeX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">{muted ? 'เพลง: ปิด' : 'เพลง: เปิด'}</span>
+            </button>
+          )}
           {isSetupMode ? (
             <button
               type="button"
